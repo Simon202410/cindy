@@ -22,12 +22,18 @@ export interface AskAnswerConstraints {
   maxLength?: number;
 }
 
+export interface AskQuestionOption {
+  label: string;
+  description?: string;
+  preview?: string;
+}
+
 export interface AskQuestion {
   /** Stable provider identity; absent on legacy questions. */
   id?: string;
   question: string;
   header?: string;
-  options?: Array<{ label: string; description?: string }>;
+  options?: AskQuestionOption[];
   multiSelect?: boolean;
   answerConstraints?: AskAnswerConstraints;
 }
@@ -58,20 +64,28 @@ function asyncQuestionReplies(questions: readonly AskQuestion[], answers: Record
 }
 
 function readableQuestionReplies(replies: readonly { question: string; answer: string }[]): string {
-  return replies.map(({ question, answer }) => `${question.split('\n').map((line) => `> ${line}`).join('\n')}\n\n${answer}`).join('\n\n');
+  return replies.map(({ question, answer }) => {
+    const quoted = question.split('\n').map((line) => `> ${line}`).join('\n');
+    return answer ? `${quoted}\n\n${answer}` : quoted;
+  }).join('\n\n');
+}
+
+function asyncQuestionAttachmentReplies(questions: readonly AskQuestion[]) {
+  return questions.map((q) => ({ ...(q.id ? { questionItemId: q.id } : {}), question: q.question, answer: '' }));
 }
 
 /** A late answer is ordinary user input, with the original question attached. This is the text the model receives. */
 export function formatAsyncQuestionSupplement(
   questions: readonly AskQuestion[],
   answers: Record<string, string>,
-  context?: { late?: boolean },
+  context?: { late?: boolean; hasAttachments?: boolean },
 ): string {
   const replies = asyncQuestionReplies(questions, answers);
-  if (!replies.length) return '';
+  const resolvedReplies = replies.length ? replies : context?.hasAttachments ? asyncQuestionAttachmentReplies(questions) : [];
+  if (!resolvedReplies.length) return '';
   const message = questions.length && questions.every((q) => q.id?.startsWith('["request_user_input_async",'))
-    ? `${NATIVE_REPLY_OPEN}${JSON.stringify(replies)}${NATIVE_REPLY_CLOSE}`
-    : readableQuestionReplies(replies);
+    ? `${NATIVE_REPLY_OPEN}${JSON.stringify(resolvedReplies)}${NATIVE_REPLY_CLOSE}`
+    : readableQuestionReplies(resolvedReplies);
   return context?.late ? `${message}${LATE_ANSWER_CONTEXT}` : message;
 }
 
@@ -79,8 +93,11 @@ export function formatAsyncQuestionSupplement(
 export function formatAsyncQuestionReplyDisplay(
   questions: readonly AskQuestion[],
   answers: Record<string, string>,
+  context?: { hasAttachments?: boolean },
 ): string {
-  return readableQuestionReplies(asyncQuestionReplies(questions, answers));
+  const replies = asyncQuestionReplies(questions, answers);
+  const resolvedReplies = replies.length ? replies : context?.hasAttachments ? asyncQuestionAttachmentReplies(questions) : [];
+  return readableQuestionReplies(resolvedReplies);
 }
 
 /** Rows saved before the display text existed hold the model's copy; read them back as question and answer. */
@@ -152,7 +169,7 @@ export interface IssueEnv {
   platform: string;
   arch: string;
   osVersion?: string;
-  harness?: 'Claude Code' | 'Codex' | 'Pi';
+  harness?: 'Claude Code' | 'Codex' | 'Pi' | 'ACP';
   modelId?: string;
 }
 
@@ -1231,7 +1248,14 @@ export function normalizeAskQuestions(value: unknown): AskQuestion[] {
         const label = answerConstraints?.choices && typeof option.label === 'string' ? option.label : readString(option.label);
         if (!label) return [];
         const description = readString(option.description);
-        return [{ label, ...(description ? { description } : {}) }];
+        const preview = typeof option.preview === 'string' && option.preview.trim().length > 0
+          ? option.preview
+          : null;
+        return [{
+          label,
+          ...(description ? { description } : {}),
+          ...(preview ? { preview } : {}),
+        }];
       })
       : undefined;
     return [{
@@ -1256,7 +1280,7 @@ function normalizeAskAnswerConstraints(value: unknown): AskAnswerConstraints | u
   };
 }
 
-export function askQuestionOptions(question: AskQuestion | undefined): Array<{ label: string; description?: string }> {
+export function askQuestionOptions(question: AskQuestion | undefined): AskQuestionOption[] {
   return question?.answerConstraints?.choices ? [...(question.options ?? [])] : visibleAskOptions(question?.options);
 }
 
@@ -1463,7 +1487,7 @@ export function normalizeIssueConfirm(request: InteractionRequestLike): IssueCon
 }
 
 function readIssueHarness(value: unknown): IssueEnv['harness'] {
-  return value === 'Claude Code' || value === 'Codex' || value === 'Pi' ? value : undefined;
+  return value === 'Claude Code' || value === 'Codex' || value === 'Pi' || value === 'ACP' ? value : undefined;
 }
 
 function normalizeIssueModelId(value: unknown): string | undefined {

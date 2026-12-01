@@ -37,6 +37,7 @@ vi.mock('../../logger', () => ({
 }));
 
 import { __testing } from '../dispatch.desktop';
+import { buildByokProvider } from '../../model-access/byokProvider.js';
 
 const project = (result: unknown) =>
   __testing.projectInvokeResultForTunnel('maker:provider:list', result) as {
@@ -83,6 +84,9 @@ describe('schedule binding list projection', () => {
       { ...fields, id: 'second', recurring: false },
       { ...fields, id: 'persistent', persistentSession: true },
       { ...fields, id: 'explicit-off', persistentSession: false },
+      { ...fields, id: 'user-source', source: 'user' },
+      { ...fields, id: 'project-source', source: 'project' },
+      { ...fields, id: 'unknown-source', source: 'unexpected' },
       { ...fields, id: 'expired', status: 'expired' },
       { ...fields, id: 'unbound', targetSessionId: undefined },
       // The pre-run command never crosses the tunnel.
@@ -96,11 +100,14 @@ describe('schedule binding list projection', () => {
       { ...fields, id: 'second', recurring: false },
       { ...fields, id: 'persistent', persistentSession: true },
       { ...fields, id: 'explicit-off' },
+      { ...fields, id: 'user-source', source: 'user' },
+      { ...fields, id: 'project-source', source: 'project' },
+      { ...fields, id: 'unknown-source' },
       { ...fields, id: 'pr' },
     ]);
     expect(JSON.stringify(projected)).not.toContain('gate.mjs');
     expect(Buffer.byteLength(JSON.stringify(full))).toBeGreaterThan(4 * 1024 * 1024);
-    expect(Buffer.byteLength(JSON.stringify(projected))).toBeLessThan(1024);
+    expect(Buffer.byteLength(JSON.stringify(projected))).toBeLessThan(1536);
   });
   it('keeps existing local/mobile/old-controller list responses intact without explicit opt-in', () => {
     const full = [{ ...fields, prompt: 'execution config' }];
@@ -383,6 +390,31 @@ describe('projectInvokeResultForTunnel — maker:provider:list 投影', () => {
     expect(models['claude-code'].every((model) => model.availability === undefined)).toBe(true);
   });
 
+  // 测试价值
+  // - 生产入口与可观察结果：buildByokProvider 产出的组织供应商经隧道投影后，手机 / 远控端只拿到
+  //   可执行模型；上游要求本人申请的锁定模型与 upstreamAccess 都不出被控端，控制端选不到必失败的模型。
+  // - 规则依据：docs/dev-rules/protocol-compatibility/model-access-byok-upstream-access.md（Mobile 展示延后）。
+  // - 现有覆盖缺口：上一条只覆盖 Cindy AI 的 requires_payment 行。
+  // - 最小失败输入：一个带 upstreamAccess 的 BYOK 供应商与一个可用 BYOK 供应商。
+  // - tier：unit（纯投影，进程内）。
+  it('不向控制端投影组织供应商里需上游申请的锁定模型', () => {
+    const credential = { providerId: 'byok-a', connectionRevision: 1, status: 'ready' as const,
+      endpoint: 'https://gateway.example.invalid/v1', apiKey: 'invalid-test-key' };
+    const chat = (id: string) => ({ id, name: id, agents: ['pi'] as Array<'pi'>, mode: 'chat' as const,
+      currency: 'CNY' as const, contextWindow: 128000, nativeApi: 'openai-completions' as const,
+      perAgent: { pi: { wireProtocol: 'openai-completions' as const } } });
+    const locked = buildByokProvider({ provider: { id: 'byok-a', name: 'Pool', connectionRevision: 1,
+      models: [chat('byok-a/chat')],
+      upstreamAccess: { state: 'requires_application', reason: 'revoked', applyUrl: 'https://apply.example.test/22' } },
+    credential });
+    const open = buildByokProvider({ provider: { id: 'byok-b', name: 'Open', connectionRevision: 1,
+      models: [chat('byok-b/chat')] }, credential: { ...credential, providerId: 'byok-b' } });
+    const { providers } = project({ providers: [{ ...locked, connected: true }, { ...open, connected: true }] });
+    const models = providers.map((provider) => (provider.models as Record<string, { id: string }[]>).pi);
+    expect(models.map((list) => list.map((model) => model.id))).toEqual([[], ['byok-b/chat']]);
+    expect(JSON.stringify(providers)).not.toContain('apply.example.test');
+  });
+
   it('保留模型显示 override 快照并过滤非布尔值', () => {
     const projected = project({
       providers: [xdProviderWithFullRouting()],
@@ -483,14 +515,18 @@ describe('projectInvokeResultForTunnel — maker:provider:list 投影', () => {
       routing: { codex: { upstream: 'https://gateway.example.invalid/v1' } },
     };
     const forged = { ...enterprise, id: 'custom-provider', source: 'user' };
+    const work = { ...forged, id: 'zhipu-glm-cn', logoKind: 'work' };
     const projectFor = (supportsFullLogoKinds: boolean, sameAccount: boolean) =>
       (__testing.projectInvokeResultForTunnel(
-        'maker:provider:list', { providers: [enterprise, forged] }, supportsFullLogoKinds, [], sameAccount,
+        'maker:provider:list', { providers: [enterprise, forged, work] }, supportsFullLogoKinds, [], sameAccount,
       ) as { providers: Record<string, unknown>[] }).providers;
 
     const own = projectFor(true, true);
     expect(own[0].logoKind).toBe('openai-spectrum');
     expect(own[1]).not.toHaveProperty('logoKind');
+    expect(own[2].logoKind).toBe('work');
+    expect(projectFor(true, false)[2].logoKind).toBe('zhipu');
+    expect(projectFor(false, true)[2].logoKind).not.toBe('work');
     expect(projectFor(true, false)[0]).not.toHaveProperty('logoKind');
     expect(projectFor(false, true)[0]).not.toHaveProperty('logoKind');
   });
@@ -506,6 +542,17 @@ describe('projectInvokeResultForTunnel — maker:provider:list 投影', () => {
       .toMatchObject({ providers: [expect.objectContaining({ customIcon }), expect.not.objectContaining({ customIcon })] });
     expect(__testing.projectInvokeResultForTunnel('maker:provider:list', payload, true, [], false))
       .toMatchObject({ providers: [expect.not.objectContaining({ customIcon }), expect.not.objectContaining({ customIcon })] });
+  });
+
+  // Unit: an uploaded thumbnail belongs to this owner, including for shared GLM models.
+  it('projects a user PNG only to the owner with artwork support', () => {
+    const customIcon = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAYAAABXAvmHAAAAH0lEQVR4nO3BAQEAAACCIP+vbkhAAQAAAAAAAAAALwYkMAAB5ewAXAAAAABJRU5ErkJggg==';
+    const view = { providers: [{ id: 'glm', source: 'user', customIcon }] };
+    const read = (supported: boolean, own: boolean) =>
+      (__testing.projectInvokeResultForTunnel('maker:provider:list', view, supported, [], own) as typeof view).providers[0];
+    expect(read(true, true).customIcon).toBe(customIcon);
+    expect(read(false, true)).not.toHaveProperty('customIcon');
+    expect(read(true, false)).not.toHaveProperty('customIcon');
   });
 
   it('混合品牌 routing 不产生 logoKind,也不透传伪造值', () => {
