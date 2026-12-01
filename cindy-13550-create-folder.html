@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Cindy mobile · 新建文件夹弹窗预览（PR #13550）</title>
+<style>
+  /* 取值来源：apps/mobile/src/theme/tokens.ts（PR 分支 fork/feat/mobile-create-folder）
+     light: surface #F9F9F6 / surfaceElevated #FFFFFC / border #CCCCC8 / textPrimary #0F0F0F
+            textSecondary #4D4D4A / textPlaceholder #858581 / cta #0F0F0F / ctaText #FFFFFF
+            overlay rgba(38,38,38,.35)
+     dark:  surface #121212 / surfaceElevated #1E1E1E / border #383838 / textPrimary #EDEDED
+            textSecondary #BDBDBD / textPlaceholder #757575 / cta #EDEDED / ctaText #121212
+            overlay rgba(0,0,0,.45)
+     尺寸/字号：spacing xl 24 / lg 16 / md 12 / sm 8；radius container 12 / pill 9999；
+     typeScale title 20 + lineHeight 25 + 600；body 16；footnote 13 + lineHeight 18；
+     卡片 maxWidth 360、padding 16、gap 12；输入框 minHeight 48、左右 16；按钮 minHeight 44、minWidth 112。 */
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 844px; width: 390px; overflow: hidden; }
+  body { position: relative; font-family: -apple-system, "SF Pro Text", "PingFang SC", sans-serif; }
+
+  .phone { position: absolute; inset: 0; width: 390px; height: 844px; overflow: hidden; display: flex; flex-direction: column; }
+  .phone.light { --surface: #F9F9F6; --elevated: #FFFFFC; --border: #CCCCC8; --text: #0F0F0F; --secondary: #4D4D4A; --placeholder: #858581; --cta: #0F0F0F; --cta-text: #FFFFFF; --overlay: rgba(38,38,38,0.35); background: var(--surface); color: var(--text); }
+  .phone.dark  { --surface: #121212; --elevated: #1E1E1E; --border: #383838; --text: #EDEDED; --secondary: #BDBDBD; --placeholder: #757575; --cta: #EDEDED; --cta-text: #121212; --overlay: rgba(0,0,0,0.45); background: var(--surface); color: var(--text); }
+
+  /* 状态栏 */
+  .status-bar { height: 54px; display: flex; align-items: center; justify-content: space-between; padding: 0 24px; font-size: 15px; font-weight: 600; }
+  .status-icons { display: flex; gap: 6px; font-size: 12px; color: var(--secondary); }
+
+  /* 文件页头部 */
+  .screen-header { min-height: 58px; display: flex; align-items: center; gap: 8px; padding: 4px 16px; border-bottom: 1px solid var(--border); }
+  .back { width: 32px; height: 32px; border-radius: 9999px; border: 1px solid var(--border); display: grid; place-items: center; color: var(--secondary); }
+  .titles { min-width: 0; flex: 1; }
+  .titles .title { font-size: 16px; font-weight: 600; }
+  .titles .sub { font-size: 12px; color: var(--secondary); margin-top: 2px; }
+  .more { width: 32px; height: 32px; border-radius: 9999px; border: 1px solid var(--border); display: grid; place-items: center; color: var(--secondary); }
+
+  /* 列表 */
+  .list { flex: 1; overflow: hidden; padding: 8px 16px; display: flex; flex-direction: column; gap: 2px; }
+  .row { display: flex; align-items: center; gap: 12px; min-height: 52px; }
+  .row .icon { width: 30px; height: 30px; border-radius: 8px; background: var(--elevated); border: 1px solid var(--border); }
+  .row .name { font-size: 16px; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row .meta { font-size: 12px; color: var(--secondary); }
+
+  /* 菜单（弹出态，用于说明入口） */
+  .sheet { position: absolute; left: 16px; right: 16px; bottom: 24px; display: flex; flex-direction: column; gap: 8px; }
+  .sheet .item { min-height: 48px; border-radius: 12px; background: var(--elevated); border: 1px solid var(--border); display: flex; align-items: center; padding: 0 16px; font-size: 16px; }
+
+  /* 遮罩 + 弹窗 */
+  .backdrop { position: absolute; inset: 0; background: var(--overlay); display: flex; align-items: center; justify-content: center; padding: 0 24px; }
+  .card { width: 100%; max-width: 360px; background: var(--elevated); border: 1px solid var(--border); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+  .card .title { font-size: 20px; line-height: 25px; font-weight: 600; }
+  .input { min-height: 48px; border-radius: 9999px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font-size: 16px; padding: 8px 16px; display: flex; align-items: center; }
+  .input.placeholder { color: var(--placeholder); }
+  .input .caret { display: inline-block; width: 2px; height: 20px; background: var(--text); margin-left: 1px; }
+  .error { font-size: 13px; line-height: 18px; color: var(--text); }
+  .actions { display: flex; flex-direction: column; gap: 8px; }
+  .btn { min-height: 44px; border-radius: 9999px; border: 1px solid var(--border); background: transparent; color: var(--text); font-size: 16px; font-weight: 500; width: 100%; }
+  .btn.primary { background: var(--cta); border-color: var(--cta); color: var(--cta-text); }
+  .btn.primary.disabled { opacity: .4; }
+  .caption { position: absolute; left: 0; right: 0; bottom: 6px; text-align: center; font-size: 11px; color: var(--secondary); }
+</style>
+</head>
+<body>
+  <div class="phone" id="phone">
+    <div class="status-bar"><span>9:41</span><span class="status-icons">▮▮▮ ᯤ ▰</span></div>
+    <div class="screen-header">
+      <div class="back">‹</div>
+      <div class="titles">
+        <div class="title">我的项目</div>
+        <div class="sub">远程文件 · 工作目录</div>
+      </div>
+      <div class="more" id="more">⋯</div>
+    </div>
+    <div class="list" id="list">
+      <div class="row"><div class="icon"></div><div class="name">src</div><div class="meta">文件夹</div></div>
+      <div class="row"><div class="icon"></div><div class="name">docs</div><div class="meta">文件夹</div></div>
+      <div class="row"><div class="icon"></div><div class="name">README.md</div><div class="meta">12 KB</div></div>
+      <div class="row"><div class="icon"></div><div class="name">package.json</div><div class="meta">2 KB</div></div>
+    </div>
+    <div class="caption">结构预览：按 CreateFolderModal.tsx 与 theme/tokens.ts 还原（非真机截图）</div>
+  </div>
+
+<script>
+  // #light | #dark | #light-error | #dark-error | #light-menu
+  const hash = location.hash.replace('#', '') || 'light';
+  const [theme, state] = hash.startsWith('dark') ? ['dark', hash.slice(5)] : ['light', hash.slice(6)];
+  const phone = document.getElementById('phone');
+  phone.classList.add(theme);
+
+  if (state === 'menu') {
+    // 只展示入口：底部操作表里的「新建文件夹」
+    const sheet = document.createElement('div');
+    sheet.className = 'sheet';
+    sheet.innerHTML = '<div class="item">新建文件夹</div><div class="item">排序方式</div><div class="item">取消</div>';
+    phone.appendChild(sheet);
+  } else {
+    const showError = state === 'error';
+    const overlay = document.createElement('div');
+    overlay.className = 'backdrop';
+    overlay.innerHTML = `
+      <div class="card">
+        <div class="title">新建文件夹</div>
+        <div class="input ${showError ? '' : 'placeholder'}">${showError ? 'a/b<span class="caret"></span>' : '输入文件夹名称'}</div>
+        ${showError ? '<div class="error">请输入单个文件夹名称，不能包含 / 或 \\。</div>' : ''}
+        <div class="actions">
+          <button class="btn primary ${showError ? '' : 'disabled'}">新建文件夹</button>
+          <button class="btn">取消</button>
+        </div>
+      </div>`;
+    phone.appendChild(overlay);
+  }
+</script>
+</body>
+</html>
