@@ -29,6 +29,7 @@ import { PanelLeft, PanelRight, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import { Tip } from '@/components/ui/tooltip';
+import { useAppShortcutDisplay } from '@/hooks/useAppShortcut';
 import { cn } from '@/lib/utils';
 
 interface RightSidebarToggleProps {
@@ -156,8 +157,10 @@ export function RightSidebarToggle({
     if (longPressRef.current?.pointerId === event.pointerId) clearLongPress(true);
   };
 
+  const panelToggleShortcut = useAppShortcutDisplay('toggle-right-sidebar');
+
   return (
-    <Tip text={tipText} side="bottom">
+    <Tip text={tipText} shortcut={panelToggleShortcut} side="bottom">
       <button
         type="button"
         className={cn(

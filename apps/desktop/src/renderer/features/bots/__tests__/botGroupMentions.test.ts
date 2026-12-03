@@ -1,6 +1,5 @@
 import { chatGroupMentionRoster } from '@cindy/maker-shared/botGroupPresentation';
 import { describe, expect, it } from 'vitest';
-
 import {
   ambiguousBotGroupMentionLabels,
   canonicalizeBotGroupMentionLabels,
@@ -320,4 +319,5 @@ describe('group presentation', () => {
     );
     expect(merged.map((item) => item.id)).toEqual(['a', 'b2', 'c']);
   });
+
 });
