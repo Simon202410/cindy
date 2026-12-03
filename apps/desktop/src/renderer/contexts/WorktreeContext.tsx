@@ -385,6 +385,15 @@ export function useWorktreeForSession(
   return (opts?.includeInvalid ? rawMetas : metas)[sessionId] ?? null;
 }
 
+/** Read worktree metadata from surfaces that can render outside WorktreeProvider. */
+export function useOptionalWorktreeForSession(
+  sessionId: string | null | undefined,
+): WorktreeMeta | null {
+  const ctx = useContext(WorktreeContext);
+  if (!ctx || !sessionId) return null;
+  return ctx.metas[sessionId] ?? null;
+}
+
 /** 仅同步当前任务已有探测的结果，不额外启动 Git，也不修改 main store。 */
 export function useReportWorktreeLiveness(): WorktreeContextValue['reportLiveness'] {
   return useCtx().reportLiveness;

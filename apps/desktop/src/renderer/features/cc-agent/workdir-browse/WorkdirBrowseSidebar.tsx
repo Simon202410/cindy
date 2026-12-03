@@ -71,6 +71,7 @@ import { buildNormalFileSelectionParams } from './lib/fileSelectionParams';
 import { toOsAbsolutePath } from './lib/fileMeta';
 import { SearchPanel } from './search/SearchPanel';
 import { useProjectSearch } from './search/hooks/useProjectSearch';
+import { useOptionalWorktreeForSession } from '@/contexts/WorktreeContext';
 
 const log = createLogger('cc-agent.workdir-browse.sidebar');
 
@@ -130,6 +131,7 @@ export function WorkdirBrowseSidebar({
   switchProjects,
 }: WorkdirBrowseSidebarProps) {
   const { t } = useTranslation();
+  const worktreeMeta = useOptionalWorktreeForSession(sessionId);
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { confirm: confirmDialog } = useConfirmDialog();
@@ -787,6 +789,7 @@ export function WorkdirBrowseSidebar({
               sessionId={sessionId}
               deviceId={deviceId}
               data={gitChanges.data}
+              baseBranch={worktreeMeta?.sourceBranch ?? null}
               changes={gitChanges.files}
               query={filterQuery}
               selectedPath={selectedPath}

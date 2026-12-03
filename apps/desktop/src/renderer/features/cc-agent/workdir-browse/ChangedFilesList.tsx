@@ -42,6 +42,7 @@ export function ChangedFilesList({
   sessionId,
   deviceId,
   data,
+  baseBranch = null,
   changes,
   query,
   selectedPath,
@@ -53,6 +54,8 @@ export function ChangedFilesList({
   sessionId: string | null | undefined;
   deviceId: string | null;
   data: ReviewData | null;
+  /** The branch selected as the worktree's creation baseline. */
+  baseBranch?: string | null;
   changes: ReadonlyMap<string, WorkdirGitFileChange>;
   query: string;
   selectedPath: string | null;
@@ -143,6 +146,7 @@ export function ChangedFilesList({
       ? t('rightSidebar.review.detachedHead', { oid: data.scope.headOid.slice(0, 7) })
       : t('rightSidebar.review.branchUnknown')
     : data?.scope.branch || t('rightSidebar.review.branchUnknown');
+  const baseBranchLabel = baseBranch && baseBranch !== data?.scope.branch ? baseBranch : null;
   const branchWebUrl = data?.scope.branchWebUrl ?? null;
 
   const loadHistory = useCallback(async () => {
@@ -714,6 +718,14 @@ export function ChangedFilesList({
             />
             <span>{t('rightSidebar.fileBrowser.autoPush')}</span>
           </label>
+          {baseBranchLabel && (
+            <span
+              className="min-w-0 truncate text-[var(--text-tertiary)]"
+              title={t('rightSidebar.review.branch.baseTooltip', { base: baseBranchLabel })}
+            >
+              {t('rightSidebar.review.branch.baseTooltip', { base: baseBranchLabel })}
+            </span>
+          )}
           {branchWebUrl ? (
             <button
               type="button"

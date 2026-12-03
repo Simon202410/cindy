@@ -62,6 +62,7 @@ import { FileTreeHeaderActions } from '@/features/cc-agent/workdir-browse/FileTr
 import { useProjectSearch } from '@/features/cc-agent/workdir-browse/search/hooks/useProjectSearch';
 import { FileFilterInput } from '@/features/cc-agent/workdir-browse/FileFilterInput';
 import { ChangedFilesList } from '@/features/cc-agent/workdir-browse/ChangedFilesList';
+import { useOptionalWorktreeForSession } from '@/contexts/WorktreeContext';
 import { useWorkdirGitChanges } from '@/features/cc-agent/workdir-browse/hooks/useWorkdirGitChanges';
 import { useXcodeBuild } from '@/features/cc-agent/workdir-browse/hooks/useXcodeBuild';
 import { XcodeBuildToolbar } from '@/features/cc-agent/workdir-browse/XcodeBuildToolbar';
@@ -148,6 +149,7 @@ function FileBrowserBodyWithWorkdir({
   shellVisible,
 }: FileBrowserBodyProps & { workdir: string }) {
   const { t } = useTranslation();
+  const worktreeMeta = useOptionalWorktreeForSession(ctx.sessionId);
   // 会话归属三路:local / SSH(remoteHostId)/ device-link(deviceId)。
   // deviceId 从 sessionId→deviceId 注册表取(useSyncExternalStore:注册可能晚于
   // 首渲染,见 useRemoteMediaUrl 同款处理);嵌套(device-link 会话自带
@@ -852,6 +854,7 @@ function FileBrowserBodyWithWorkdir({
                 sessionId={ctx.sessionId}
                 deviceId={deviceId ?? null}
                 data={gitChanges.data}
+                baseBranch={worktreeMeta?.sourceBranch ?? null}
                 changes={gitChanges.files}
                 query={filterQuery}
                 selectedPath={state.selectedFilePath}
