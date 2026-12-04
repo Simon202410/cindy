@@ -26,13 +26,14 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from 'react';
 import { PanelLeft, PanelRight, X } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Tip } from '@/components/ui/tooltip';
 import { useAppShortcutDisplay } from '@/hooks/useAppShortcut';
 import { cn } from '@/lib/utils';
 
-interface RightSidebarToggleProps {
+export interface RightSidebarToggleProps {
   /** 右栏是否折叠（用于 aria-expanded）。 */
   collapsed: boolean;
   onToggle: () => void;
@@ -44,6 +45,7 @@ interface RightSidebarToggleProps {
   onLongPress?: () => void;
   /** 当前是否处于常驻展开状态；只在可长按的入口显示状态点。 */
   persistent?: boolean;
+  attentionBadge?: ReactNode;
 }
 
 const LONG_PRESS_MS = 2000;
@@ -68,6 +70,7 @@ export function RightSidebarToggle({
   action = 'toggle',
   onLongPress,
   persistent = false,
+  attentionBadge,
 }: RightSidebarToggleProps) {
   const { t } = useTranslation();
   const [holdProgress, setHoldProgress] = useState(0);
@@ -204,7 +207,10 @@ export function RightSidebarToggle({
             />
           </svg>
         )}
-        <Icon size={15} />
+        <span className="relative inline-flex">
+          <Icon size={15} />
+          {collapsed && action !== 'close' && attentionBadge}
+        </span>
         {persistent && (
           <span
             aria-hidden
