@@ -60,7 +60,8 @@ configureLinuxPasswordStore({
 });
 
 // 正式目录保持历史兼容：global 构建继续使用 CindyGlobal，cn 版继续使用
-// productName 默认的 Cindy；dev 也按构建区域选择对应 profile。必须在
+// productName 默认的 Cindy；版本无关本地包由 regionUserData 选用独立 profile，
+// dev 也按构建区域选择对应 profile。必须在
 // initLogger()(packaged 日志目录)、crashReporter、单实例锁与一切 userData
 // 读取之前完成区域映射。
 const regionUserDataDirName = resolveRegionUserDataDirName({
@@ -68,6 +69,7 @@ const regionUserDataDirName = resolveRegionUserDataDirName({
   region: CURRENT_CINDY_REGION,
   argv: process.argv,
   envUserDataDir: process.env.XDT_USER_DATA_DIR,
+  appVersion: app.getVersion(),
 });
 if (regionUserDataDirName && !instanceConfig) {
   app.setPath('userData', path.join(app.getPath('appData'), regionUserDataDirName));

@@ -21,6 +21,44 @@ describe('resolveRegionUserDataDirName', () => {
     ).toBeNull();
   });
 
+  it('版本无关本地包使用独立目录，不读写官方 profile', () => {
+    expect(
+      resolveRegionUserDataDirName({
+        isPackaged: true,
+        region: 'global',
+        argv: ARGV,
+        appVersion: '0.0.0',
+      }),
+    ).toBe('CindyGlobal-local');
+    expect(
+      resolveRegionUserDataDirName({
+        isPackaged: true,
+        region: 'cn',
+        argv: ARGV,
+        appVersion: '0.0.0',
+      }),
+    ).toBe('Cindy-local');
+  });
+
+  it('版本化包继续使用官方区域目录', () => {
+    expect(
+      resolveRegionUserDataDirName({
+        isPackaged: true,
+        region: 'global',
+        argv: ARGV,
+        appVersion: '1.2.3',
+      }),
+    ).toBe('CindyGlobal');
+    expect(
+      resolveRegionUserDataDirName({
+        isPackaged: true,
+        region: 'cn',
+        argv: ARGV,
+        appVersion: '1.2.3',
+      }),
+    ).toBeNull();
+  });
+
   it('dev(非 packaged)按区域选择正式 profile，隔离沙箱再基于它派生', () => {
     expect(
       resolveRegionUserDataDirName({ isPackaged: false, region: 'cn', argv: ARGV }),

@@ -7,6 +7,8 @@
  * 因此 global 构建与 dev 启动都在 main 入口最早期(initLogger、crashReporter、
  * 单实例锁、一切 userData 读取之前)把 userData 切到当前区域目录。正式目录保持
  * 历史兼容：cn=`Cindy`、global=`CindyGlobal`；内部 dev 身份使用 `CindyDev`。
+ * 版本无关本地包使用 `<区域目录>-local`，避免当前 checkout 的 schema 迁移改写
+ * 已安装官方包的 profile。
  *
  * 语义边界:
  *  - cn 构建的区域目录名 = productName 默认派生目录 → 返回 null,零改动,
@@ -40,9 +42,11 @@ export function resolveRegionUserDataDirName(input: {
   region: CindyRegion;
   argv: readonly string[];
   envUserDataDir?: string;
+  appVersion?: string;
 }): string | null {
   if (hasExplicitUserDataDir(input.argv)) return null;
   const dirName = brandUserDataDirName(input.region);
+  if (input.isPackaged && input.appVersion === '0.0.0') return `${dirName}-local`;
   // 与 productName 默认派生目录同名(cn)→ 不覆写,走 Electron 原生路径。
   if (dirName === BRAND_IDENTITY.userDataDirName) return null;
   return dirName;
