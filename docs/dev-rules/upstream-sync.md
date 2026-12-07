@@ -2,6 +2,7 @@
 
 > **状态**：操作说明（authoritative）
 > **读取时机**：要把 `upstream/main` 的新提交合进 `local/custom-main`，或判断「现在能不能同步」之前
+> **适用路径**：按主题
 
 本仓的 `local/custom-main` 是在 `upstream/main` 之上叠定制提交的分支。同步 = 把上游新提交
 合进来，**不是**一次功能开发。`scripts/sync-upstream.mjs` 把这件事固定成一条命令，只做
