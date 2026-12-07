@@ -10,6 +10,8 @@ dist/
 !packages/browser-control-runtime/src/_generated/vendor/fs-safe/dist/**
 .output/
 coverage/
+# pnpm 本地内容寻址缓存（依赖校验失败时会在仓库根生成）。
+.pnpm-store/
 *.tsbuildinfo
 .prototools
 __pycache__/
