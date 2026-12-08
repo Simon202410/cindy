@@ -61,6 +61,9 @@ export function SessionOriginMark({
 
   const origin = suppressTaskOrigin ? null : session.createdBySession;
   if (!origin) return null;
+  // A task a buddy opened runs as that buddy: the header names the buddy instead of repeating
+  // a task-to-task origin. Sidebar rows keep the corner mark for the explicit source task.
+  if (origin.botName && session.companion?.role === 'delegation') return null;
 
   const title = origin.title?.trim();
   const device = origin.deviceName?.trim()

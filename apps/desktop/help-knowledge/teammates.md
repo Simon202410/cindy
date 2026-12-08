@@ -47,7 +47,7 @@ A **buddy** is a long-lived AI companion with its own name, avatar, personality,
 
 **What a buddy can do for you:**
 
-- **Tasks:** for bigger work, a buddy opens an ordinary Cindy task. It shows in your task list with the buddy's avatar, and when the buddy asks for the result, its final reply comes back to the buddy's chat once. **Background task** cards from earlier versions stay in the chat history and still open their task; they no longer offer **Stop task** or adding a note.
+- **Tasks:** for bigger work, a buddy opens an ordinary Cindy task. The task runs **as that buddy**: it carries the buddy's identity, memory and own Skills, and it keeps the project you were working in. It shows in your task list with the buddy's avatar and the **buddy's name** rather than a generic title, and when the buddy asks for the result, its final reply comes back to the buddy's chat once. The buddy stays free while the task works, and the task can start follow-up tasks of its own. It is still an ordinary task: its own permissions, its own history, and none of the buddy-only abilities (messaging other buddies, creating buddies). **Background task** cards from earlier versions stay in the chat history and still open their task; they no longer offer **Stop task** or adding a note.
 - **At a glance** (grid button in the chat header) has up to three blocks:
   - **Computers**: where it runs and other computers it can move to.
   - **Todos**: open todos, due ones first. Click one to quote it in the message box and tell the buddy what to change. Right-click → **Delete**. **Check for me** asks it to look through your connected mail and chats for new todos; **Check every day** does that on weekdays at 9:00 and stays quiet when nothing is new.
