@@ -10,12 +10,17 @@
 - **单一动效焦点与视觉克制**：同屏尽量只保留一个主动态焦点，避免多个 spinner/光环同时争抢注意力；状态与进度优先用结构化视觉（分段条、进度环、节奏条、大纲）表达而非长段解释文案，图标 + tooltip 能说清就不堆冗余文字标签；刷新态静默更新、保留旧内容不闪白。
 - **代码编辑器取色器渐变**：仅限「components/markdown/hexColorPicker.ts」的饱和度/明度方块与色相条；HSV 两个维度只能由渐变表达（2026-11-09 登记），不得外溢到其他控件。
 - **渐变与环状动效例外**：默认使用扁平语义 Token；经批准的品牌/连接态多段渐变例外须将全套调色板色标集中定义在对应主题 token（如 `apps/mobile/src/theme/tokens.ts` 的 `resolveHomeAvatarRingPalette`），每个组件实例用 `useId()` 隔离 SVG `<Defs>` ID，对 `rotation={-90}` 等旋转 SVG 做渐变坐标补偿，并遵守 `useReducedMotion()`。当前显式例外：`apps/mobile/src/components/HomeConnectionAvatar.tsx` 头像连接环。
+- **渐变与环状动效例外**：默认使用扁平语义 Token；经批准的品牌/连接态多段渐变例外须将全套调色板色标集中定义在对应主题 token（如 `apps/mobile/src/theme/tokens.ts` 的 `resolveHomeAvatarRingPalette`），每个组件实例用 `useId()` 隔离 SVG `<Defs>` ID，对 `rotation={-90}` 等旋转 SVG 做渐变坐标补偿，并遵守 `useReducedMotion()`。当前显式例外：`apps/mobile/src/components/HomeConnectionAvatar.tsx` 头像连接环；Desktop/Mobile 项目内置图标的 10 组渐变及颜色选择器内的 135° 渐变色样，色标分别定义在 `packages/design-tokens` 和 `apps/mobile/src/theme/tokens.ts`，每个图标与 SVG 色样实例独立生成渐变 ID。
 - **英文与界面文案**：不用 `Please`、`successfully`、直引号或无宾语 `Confirm`/`OK`/`Submit`；严禁使用「主人」「主仆」「仆人」「之主」「ご主人」「主様」「주인」等主仆称谓，面向人直呼姓名或使用中性词（用户／本人／所属成员／绑定用户／拥有者）（由 `check:i18n-glossary` 与 `check:brand-terminology` 校验）；全部文案走 `useTranslation()` `t(...)`。
 - **手机任务与项目全滑**：iOS／Android 共用 `useTaskRowSwipeWidth.ts`，阈值按实际行宽取 `clamp(160pt, 55% 行宽, 248pt)`；项目标题左滑越过同一阈值，松手只打开预填的新建页。iOS 只按位移触发，动作文字出现即表示松手生效，回拉超过 12pt 可取消；主图标轻弹确认，遵循减弱动态效果。左滑完成／归档在原位生效并随行收拢，取消归档和右滑已读回位，不拉伸到整行宽度。
 
 - **搜索输入**：右侧附加内容用 `SearchInput.trailing`，与清除按钮并排；命令面板的项目筛选胶囊用 `leadingAccessory`，放在搜索图标后、文字前，复用侧栏搜索的中性 `--surface-chip`，最多占输入框 45%，文字留出胶囊宽度，按胶囊不失焦。
 
 - **额度恢复斜纹**：只允许用[额度面板的实边斜纹](macos-menu-bar-quota.md#恢复与尽情用)表示恢复后的水位，不作为装饰性渐变。
+
+## macOS 并排对话窗口
+
+主窗口最小 360×600 点，独立会话窗最小 360×420 点。缩窄窗口时，展开的任务列表先给对话留出 320 点；空间更少时，任务列表最多占窗口的 40%。重新拉宽时恢复用户设置的侧栏宽度。
 
 ## 桌面伙伴与群聊气泡
 

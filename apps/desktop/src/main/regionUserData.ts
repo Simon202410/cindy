@@ -28,15 +28,10 @@ import {
   type CindyRegion,
 } from '@cindy/maker-shared/brand-identity';
 
-/** argv 里是否显式指定了 Chromium 原生 --user-data-dir(= 与空格两种形态)。 */
 function hasExplicitUserDataDir(argv: readonly string[]): boolean {
   return argv.some((a) => a === '--user-data-dir' || a.startsWith('--user-data-dir='));
 }
 
-/**
- * 解析本构建是否需要覆写 userData 目录。
- * 返回目录名(调用方拼到 appData 下)或 null(保持 Electron 默认)。
- */
 export function resolveRegionUserDataDirName(input: {
   isPackaged: boolean;
   region: CindyRegion;

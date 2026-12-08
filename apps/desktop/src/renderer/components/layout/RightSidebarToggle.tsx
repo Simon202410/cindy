@@ -34,12 +34,9 @@ import { useAppShortcutDisplay } from '@/hooks/useAppShortcut';
 import { cn } from '@/lib/utils';
 
 export interface RightSidebarToggleProps {
-  /** 右栏是否折叠（用于 aria-expanded）。 */
   collapsed: boolean;
   onToggle: () => void;
-  /** 面板当前贴哪条边(B2b:由布局树推导,经 MainLayout 下发);决定图标方向。默认 'right'。 */
   side?: 'left' | 'right';
-  /** toggle 表达展开 / 收起；show 是聊天区的显示入口；close 是侧栏的关闭入口。 */
   action?: 'toggle' | 'show' | 'close';
   /** 长按按钮切换“进入任务时默认展开”的常驻状态。 */
   onLongPress?: () => void;
@@ -79,8 +76,6 @@ export function RightSidebarToggle({
   const onLongPressRef = useRef(onLongPress);
   onLongPressRef.current = onLongPress;
   const Icon = action === 'close' ? X : side === 'left' ? PanelLeft : PanelRight;
-  // B2c:文案只说动作(折叠/展开),不提"右栏"等方位名词 —— 按钮按位置寻址,
-  // 管的是"贴这条缘的面板",绑定方位词会在面板换侧后说谎。
   const label = t(
     action === 'close'
       ? 'rightSidebar.tabs.controls.closeAria'

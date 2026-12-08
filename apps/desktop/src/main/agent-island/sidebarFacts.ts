@@ -11,7 +11,6 @@ import { TEAMMATE_TASK_LINK_PREFIX_LIKE } from '../../shared/teammateTaskLink.js
 
 const LEGACY_SCHEDULE_TITLE_PREFIX = '[Schedule] ';
 
-/** Minimal persisted facts needed to apply sidebar hide rules before renderer sync catches up. */
 export interface AgentIslandSessionSidebarFacts {
   source: string | null;
   imChannel?: string | null;
@@ -67,9 +66,7 @@ export function isLocalSessionHiddenByFallbackRules(
   facts: AgentIslandSessionSidebarFacts,
   rules: AgentIslandSidebarVisibilityFallbackRules,
 ): boolean {
-  // Pinned tasks remain visible in the sidebar regardless of hide toggles.
   if (facts.pinnedAt != null) return false;
-  // Main companion chats and private threads live in the Teammates entry, not the task list.
   if (
     facts.companionRole === 'canonical'
     || facts.companionRole === 'history'
