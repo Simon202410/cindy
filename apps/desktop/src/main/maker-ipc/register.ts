@@ -12129,7 +12129,8 @@ export function registerMakerIpc(maker: Maker, options: RegisterMakerIpcOptions)
         return 'not-bot';
       }
       if (row.role === 'delegation') {
-        // A V1 teammate-to-teammate background task: not a teammate conversation to rebuild.
+        // A task linked to a teammate (an old V1 background task, an Orca Worker or a task the
+        // teammate opened) is a task, not one of its conversations to rebuild.
         return 'not-bot';
       }
       const isRuntimeBusy = () => expectedSession.isTurnRunning() ||

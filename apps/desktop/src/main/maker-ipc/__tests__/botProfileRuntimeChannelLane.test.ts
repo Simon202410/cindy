@@ -522,4 +522,29 @@ describe('IM channel lanes hydrate the full Bot profile', () => {
     const opts = { id: 'old', agentKind: 'claude-code', workingDir: '/x', model: 'm' } as MakerSessionCreateOpts;
     await expect(hydrateBotProfileRuntime(opts, {}, { persistSnapshot: false })).resolves.toBeNull();
   });
+
+  // 2026-12-08（用户报告）：伙伴开出的任务跑起来没有它的身份，因为只有聊天专线会装着伙伴。
+  // 伙伴开出的任务按同一条路径装配 SOUL、项目上下文与自有技能，但仍是普通任务：不获得
+  // 只属于伙伴聊天专线的能力（伙伴消息、创建伙伴）。
+  it('loads the identity and own Skills of a task the teammate opened, without chat-lane abilities', async () => {
+    seed('delegation', 'created-by-session:canonical', { projectMode: true, memory: true });
+    const opts = { id: 'opened', agentKind: 'codex', workingDir: path.resolve('/projects/site'), model: 'm' } as MakerSessionCreateOpts;
+    const skill = { name: 'review', description: 'Review rules', path: '/bots/bot/workspace/skills/review' };
+    await hydrateBotProfileRuntime(opts, {
+      readProfileFolder: async () => ({ homeDir: '/bots/bot', systemPromptOverride: '' }),
+      listOwnSkills: async () => ({ pluginRoot: '/projection', skills: [skill] }),
+    }, { persistSnapshot: false });
+    expect(opts.botProfilePrompt).toBe(SOUL.trim());
+    expect(prompt(opts)).toContain('你的项目');
+    // Working in a project of its own: the teammate's own Skills load, everything else as any task
+    // (engines switch to inherit from `projectContext`, so no resolved catalog is frozen here).
+    expect(opts.botRuntimeProfile?.skillPolicy.ownSkills).toEqual([skill]);
+    expect(opts.botRuntimeProfile?.skillPolicy.catalog).toEqual([]);
+    expect(opts.botRuntimeProfile?.projectContext).toBe(true);
+    expect(opts.makerMemoryEnabled).toBe(true);
+    // Chat-lane only: no teammate messaging or buddy creation, and no chat-only prompt sections.
+    expect(prompt(opts)).not.toContain('`read_teammate_skill`');
+    expect(prompt(opts)).not.toContain('`list_agents`');
+    expect(prompt(opts)).not.toContain('cannot post to a Cindy group');
+  });
 });

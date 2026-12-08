@@ -13,6 +13,7 @@ import { readBotProjectMode } from '../../shared/botProjectMode.js';
 import { ownerScopedUserDataPath } from '../appSessionState.js';
 import { getUserDataDir } from '../userDataPath.js';
 import { botGroupPlanRouteKey, groupLaneOfRouteKey, groupLaneUsesChatWorkspace, isReadOnlyProjectGroupLane, parseBotGroupPlanRouteKey } from '../../shared/botGroupChat.js';
+import { isTeammateTaskLink } from '../../shared/teammateTaskLink.js';
 
 export interface BotWorkspaceRuntimeDeps {
   ensureWorkspaceDir?: typeof ensureBotWorkspaceDir;
@@ -72,6 +73,9 @@ export async function prepareBotWorkspaceRuntime(
     .limit(1);
   const botId = link[0]?.botId;
   if (!botId || link[0]?.role === 'collab') return;
+  // A task the teammate opened keeps the directory it was created in: the teammate's identity follows
+  // the task, not the other way round. Moving it into Home would silently change where it works.
+  if (isTeammateTaskLink(link[0].role, link[0].routeKey)) return;
 
   const ownerUserDataPath = deps.ownerUserDataPath ?? ownerScopedUserDataPath;
   const groupRouteKey = link[0]?.role === 'group' ? link[0].routeKey : null;

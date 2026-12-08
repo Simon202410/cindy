@@ -108,4 +108,15 @@ describe('prepareBotWorkspaceRuntime for 分工 Sessions', () => {
     await prepareBotWorkspaceRuntime(o, deps);
     expect(o).toMatchObject({ workingDir: '/somewhere/else', workspaceKind: 'project', remoteHostId: 'remote-1' });
   });
+
+  // 2026-12-08: a task the buddy opened carries the buddy's identity but keeps the directory it was
+  // created in. Routing it into Home would silently move the user's project work.
+  it('never moves a task the buddy opened into its Home workspace', async () => {
+    h.sqlite!.prepare("INSERT INTO bot_session_links (id, bot_id, session_id, role, route_key) VALUES ('t', 'v2', 'opened', 'delegation', ?)")
+      .run('created-by-session:v2-main');
+    const o = { id: 'opened', workingDir: '/projects/site', workspaceKind: 'project', remoteHostId: 'remote-provider-1' } as MakerSessionCreateOpts;
+    await prepareBotWorkspaceRuntime(o, { ...deps, legacyUserDataPath: () => '/legacy-user-data' });
+    expect(o).toMatchObject({ workingDir: '/projects/site', workspaceKind: 'project', remoteHostId: 'remote-provider-1' });
+    expect(ensureWorkspaceDir).not.toHaveBeenCalled();
+  });
 });

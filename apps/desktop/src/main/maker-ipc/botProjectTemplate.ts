@@ -212,7 +212,7 @@ export function teammateTemplateFiles(displayName: string): Record<string, strin
       '- Quick things stay here: answering, looking something up, reading a few files, adjusting this project\'s own rules and skills.',
       '- Longer work goes to a task: changing a repository, building or testing, research across many sources, anything that takes more than a few minutes. Start that task with the hand-off skill before you begin, also when a discussion turns into "go ahead" or "fix it". Do the work here only when the user asks for it here.',
       '- Start the task in the project the work belongs to, not here, so it carries that project\'s rules and skills (how to build, test, open and follow up a pull request).',
-      '- A task started for a piece of work does that work itself; it does not hand it on again.',
+      '- A task you start runs as you: your identity, memory and own Skills come with it, and it may start or follow up further tasks of its own. It does that work itself; it does not hand it on again.',
       '',
       '## Improving how you work',
       '',
