@@ -327,6 +327,9 @@ export function createSessionHandoffHandler(deps: {
     const silent = request.silent === true;
     const { plugin, senderPluginId, senderSessionId, senderSessionTitle, senderMessageClientId, senderPluginName, actor } =
       parseHandoffSender(request.sender, request.requestSource !== undefined);
+    // A label only: the sender's buddy name for this task's provenance. Authority is still the
+    // authenticated device link plus the receipt, never a name the wire made up.
+    const senderBotName = plugin || typeof request.botName !== 'string' ? undefined : sanitizeSourceName(request.botName);
     if (typeof request.taskActionReceipt !== 'string' || !deps.validate) {
       return { ok: false, errorCode: 'UNSUPPORTED_CAPABILITY', message: 'Task action authorization is required; update the sending computer.' };
     }
@@ -375,6 +378,7 @@ export function createSessionHandoffHandler(deps: {
         ? buildSessionCreatedBy({
             sessionId: `${controllerDeviceId}::${senderSessionId}`,
             title: senderSessionTitle,
+            botName: senderBotName,
             deviceId: controllerDeviceId,
             deviceName: controllerDeviceName,
             messageClientId: senderMessageClientId,

@@ -376,11 +376,27 @@ export function createDesktopMcpProviders(deps: DesktopMcpProvidersDeps): LiziMc
         : Promise.resolve([]),
       readSessionSenderMessageAnchor(dbClient?.drizzle, dispatcherSessionId),
     ]);
+    // Read as the sender's own link on this computer; the wire only carries the label.
+    const bot = await remoteHandoffSenderBot(dispatcherSessionId);
     return {
       sessionId: dispatcherSessionId,
       ...(row?.title ? { title: row.title } : {}),
       ...(messageClientId ? { messageClientId } : {}),
+      ...(bot?.name ? { botName: bot.name } : {}),
     };
+  };
+  // The sender's buddy, read from its own link only: the wire carries a name, never a teammate id.
+  const remoteHandoffSenderBot = async (dispatcherSessionId: string) => {
+    const dbClient = tryGetDbClient();
+    if (!dbClient) return null;
+    const [row] = await dbClient.drizzle
+      .select({ botId: botSessionLinks.botId, name: botProfiles.displayName, status: botProfiles.status })
+      .from(botSessionLinks)
+      .innerJoin(botProfiles, eq(botProfiles.id, botSessionLinks.botId))
+      .where(and(eq(botSessionLinks.sessionId, dispatcherSessionId), isNull(botSessionLinks.archivedAt)))
+      .limit(1)
+      .catch(() => []);
+    return row && row.status === 'active' ? { id: row.botId, name: row.name ?? '' } : null;
   };
   /** What a sender is told when its message followed a moved task (or could not). */
   const movedReceipt = (movedTo: TaskMovedTo) => ({
@@ -1978,6 +1994,7 @@ export function createDesktopMcpProviders(deps: DesktopMcpProvidersDeps): LiziMc
           const openedByPlugin = captureRemotePluginTaskOpener(dispatcherSessionId);
           const create = () => remoteSessionHandoff({ deviceId: device, sessionId: id }, {
             message, sender: () => remoteHandoffSender(dispatcherSessionId),
+            botName: async () => (await remoteHandoffSenderBot(dispatcherSessionId))?.name,
             ...(silent === true ? { silent: true } : {}),
             create: async () => {
               if (isSessionSharedTaskActive(dispatcherSessionId)) throw new Error('Shared tasks cannot create remote tasks');

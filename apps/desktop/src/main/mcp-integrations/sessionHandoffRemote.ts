@@ -25,6 +25,11 @@ export interface RemoteSessionHandoffRequest {
   create?: RemoteSessionCreation;
   message: string;
   sender: { sessionId: string; title?: string; messageClientId?: string } | { kind: 'plugin'; pluginId: string; name?: string };
+  /**
+   * The sending buddy's display name, when the sender runs as one. Only a label for the destination's
+   * provenance; the destination resolves the buddy from its own link and never trusts this for authority.
+   */
+  botName?: string;
   requestSource?: ForwardedRequestSource;
   taskActionReceipt?: string;
   silent?: boolean;
@@ -175,6 +180,8 @@ export function createRemoteSessionHandoff(deps: {
       message: string;
       /** 在账号记录之后读取，使来源查询也落在同一道 owner 检查之内。 */
       sender(): Promise<RemoteSessionHandoffRequest['sender']>;
+      /** The sender's buddy name, when it runs as one; read only for the destination's provenance. */
+      botName?(): Promise<string | undefined>;
       create?(): Promise<RemoteSessionCreation>;
       silent?: boolean;
     },
@@ -187,11 +194,13 @@ export function createRemoteSessionHandoff(deps: {
     // 同一份账号记录覆盖整次调用：读来源之前记录，发送前与收到回执后各核对一次。
     let assertCurrent: () => void;
     let sender: RemoteSessionHandoffRequest['sender'];
+    let botName: string | undefined;
     let captured: CapturedAgentRequest | undefined;
     let creation: RemoteSessionCreation | undefined;
     try {
       assertCurrent = deps.captureAccess();
       sender = await request.sender();
+      if ('sessionId' in sender && request.botName) botName = await request.botName();
       if (request.create) creation = remoteSessionCreationSchema.parse(await request.create());
       if ('sessionId' in sender) captured = await deps.captureRequest?.(sender.sessionId, request.message, { sessionId: target.sessionId });
       assertCurrent();
@@ -264,6 +273,7 @@ export function createRemoteSessionHandoff(deps: {
         ...(source && (source.plainBody ? source.delegatedText !== undefined : source.userText != null)
           ? { requestSource: source } : {}),
         sender,
+        ...(botName ? { botName } : {}),
         taskActionReceipt,
         ...(request.silent === true ? { silent: true } : {}),
       };
