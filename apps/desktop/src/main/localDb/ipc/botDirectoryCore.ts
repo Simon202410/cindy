@@ -3,6 +3,7 @@ import { and, desc, eq, gt, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 import { isSubagentParentToolUseId } from '@cindy/maker-shared/message-render';
 import { parseBotGroupIdFromRouteKey } from '../../../shared/botGroupChat.js';
 import { parseBotDmThreadRouteKey } from '../../../shared/botDmThread.js';
+import { isTeammateTaskLink } from '../../../shared/teammateTaskLink.js';
 import { BOT_FAILURE_REASONS, isBotFailureAttentionWorthy, type BotFailureReason } from '../../../shared/botFailureReason.js';
 import { botInvitationProgress } from '../../../shared/botInvitation.js';
 import { type BotModelRoute, normalizeBotModelChain } from '../../../shared/botModelChain.js';
@@ -408,6 +409,9 @@ export async function readBotProfileProjection(
           updatedAt: row.updatedAt,
           status: row.status,
           role: link.role,
+          // A task the teammate opened, not one of its own conversations: the chat links to it,
+          // while the roster keeps the teammate's own activity rather than the task's.
+          ...(isTeammateTaskLink(link.role, link.routeKey) ? { teammateTask: true } : {}),
           // 群专线没有自己的页面:通知 / 灵动岛入口要据此回到它所在的群。
           ...(groupId ? { groupId } : {}),
           // 私聊话题没有自己的页面:通知等入口据此打开私聊并展开这个话题。

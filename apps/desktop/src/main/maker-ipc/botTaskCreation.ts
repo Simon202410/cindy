@@ -1,13 +1,15 @@
 /**
  * "Opened by this teammate": the host records which teammate created a task with
- * send_to_session (task-responsibility.v1.json, `created`), and resolves the teammate behind a
- * caller session. The record feeds the sidebar mark, the teammate filter and the roster links;
- * it grants no access to the task.
+ * send_to_session (task-responsibility.v1.json, `created`), resolves the teammate behind a
+ * caller session, and links the task to that teammate in `bot_session_links` so the task runs
+ * with the teammate's identity. The record feeds the sidebar mark, the teammate filter and the
+ * roster links; it grants no access to the task.
  */
-import { and, eq, inArray, isNull } from 'drizzle-orm';
+import { and, eq, inArray, isNull, or } from 'drizzle-orm';
+import { randomUUID } from 'node:crypto';
 
 import { getDbClient } from '../localDb/client/current.js';
-import { botProfiles, botSessionLinks, sessions } from '../localDb/schema.js';
+import { botProfiles, botRuntimeSnapshots, botSessionLinks, sessions } from '../localDb/schema.js';
 import {
   activeOwnerScopeKey,
   isAppSessionBoundaryPending,
@@ -16,6 +18,7 @@ import {
 import { broadcastBotLinkedProjectsChanged } from './botLinkedProjectStore.js';
 import { broadcastBotRemoteResourceChanged } from './botRemoteResourceInvalidation.js';
 import { setTaskResponsibility } from './botTaskResponsibility.js';
+import { teammateTaskLinkRouteKey } from '../../shared/teammateTaskLink.js';
 export { readBotResponsibilityScope } from './botTaskResponsibility.js';
 
 type Failure = { ok: false; errorCode: string; message: string };
@@ -93,9 +96,12 @@ async function resolveBotTaskCreator(callerSessionId: string): Promise<string | 
     .innerJoin(botProfiles, eq(botProfiles.id, botSessionLinks.botId))
     .where(and(
       eq(botSessionLinks.sessionId, callerSessionId),
-      inArray(botSessionLinks.role, ['canonical', 'thread', 'channel', 'group', 'routine']),
+      // A task the teammate opened is one of its lanes too: the work it hands on continues as the
+      // same teammate, so it can open another task or fix this one.
+      inArray(botSessionLinks.role, ['canonical', 'thread', 'channel', 'group', 'routine', 'delegation']),
+      // Everything but its own conversations is already a desktop task; only those carry source 'bot'.
+      or(eq(sessions.source, 'bot'), eq(botSessionLinks.role, 'delegation')),
       isNull(botSessionLinks.archivedAt),
-      eq(sessions.source, 'bot'),
       eq(sessions.status, 'active'),
       isNull(sessions.remoteHostId),
       eq(botProfiles.status, 'active'),
@@ -117,7 +123,7 @@ export async function captureBotCreatedTaskResponsibility(callerSessionId?: stri
     if (isAppSessionBoundaryPending() || activeOwnerScopeKey() !== scope) throw new Error('OWNER_SCOPE_CHANGED');
   };
   assertCurrent();
-  return async (sessionId: string) => {
+  return async (sessionId: string, creatorSessionId?: string) => {
     assertCurrent();
     if (options?.remoteDeviceId) {
       // Only the host's successful ordinary-create receipt calls this recorder.
@@ -127,6 +133,9 @@ export async function captureBotCreatedTaskResponsibility(callerSessionId?: stri
     } else {
       const target = await readWorkbenchTarget(sessionId);
       if (!target || target.status !== 'active' || target.botLinked || target.remoteHostId || target.orcaRole === 'worker') return;
+      // The task runs as the teammate: its SOUL, memory and own Skills load from the link. When
+      // another owner already holds the task, this teammate neither takes it nor claims it.
+      if (!await linkTeammateTask(botId, sessionId, creatorSessionId)) return;
     }
     assertCurrent();
     await setTaskResponsibility(root, botId, sessionId, true, assertCurrent, { created: true });
@@ -138,8 +147,58 @@ export async function captureBotCreatedTaskResponsibility(callerSessionId?: stri
 }
 
 /**
- * Attribute a companion-led collaboration Lead task directly under its Leader companion
- * (without requiring a specific caller lane), while strictly excluding Orca Worker rows.
+ * Make an ordinary task a teammate's own task: one `delegation` link, exactly like an Orca Worker
+ * or an old background task. The link is what loads the teammate's identity at session start
+ * (`hydrateBotProfileRuntime`); creation attribution alone never changes who runs the task.
+ */
+async function linkTeammateTask(botId: string, sessionId: string, creatorSessionId?: string): Promise<boolean> {
+  if (isAppSessionBoundaryPending()) return false;
+  const db = getDbClient().drizzle;
+  const [profile] = await db
+    .select({ currentVersion: botProfiles.currentVersion, status: botProfiles.status })
+    .from(botProfiles)
+    .where(eq(botProfiles.id, botId))
+    .limit(1);
+  if (!profile || profile.status !== 'active') return false;
+  // An existing non-collab link means another owner already runs this task. A collab placeholder is
+  // replaced here, exactly as the Orca Lead becomes the companion's task when its team starts.
+  const [existing] = await db
+    .select({ id: botSessionLinks.id, role: botSessionLinks.role })
+    .from(botSessionLinks)
+    .where(eq(botSessionLinks.sessionId, sessionId))
+    .limit(1);
+  if (existing && existing.role !== 'collab') return false;
+  if (existing) await db.delete(botSessionLinks).where(eq(botSessionLinks.id, existing.id));
+  const now = Date.now();
+  await db
+    .insert(botSessionLinks)
+    .values({
+      id: randomUUID(),
+      botId,
+      sessionId,
+      profileVersion: profile.currentVersion,
+      role: 'delegation',
+      // Where the task was opened from: the roster reads it, nothing else acts on it.
+      routeKey: creatorSessionId?.trim() ? teammateTaskLinkRouteKey(creatorSessionId.trim()) : null,
+      createdAt: now,
+      archivedAt: null,
+    })
+    // The unique session index makes this a no-op if a concurrent writer won the same task.
+    .onConflictDoNothing({ target: botSessionLinks.sessionId });
+  // The runtime snapshot prepared at session start is those exact fields; new fields wait for the
+  // next start rather than making the first message a rebuild.
+  await db
+    .update(botRuntimeSnapshots)
+    .set({ preparedAt: now })
+    .where(and(eq(botRuntimeSnapshots.sessionId, sessionId), eq(botRuntimeSnapshots.status, 'applied')));
+  return true;
+}
+
+/**
+ * A companion-led collaboration task is that companion's own task (commit
+ * 66b9e606dc: 「align Leader task ownership」). The Lead runs as the companion, so it is linked
+ * exactly like a task the companion opened; its source-session hand-off belongs to the UI path
+ * that launched the collaboration.
  */
 export async function recordBotCollabLeadResponsibility(
   leadBotId: string,
@@ -156,6 +215,7 @@ export async function recordBotCollabLeadResponsibility(
   if (!target || target.status !== 'active' || target.botLinked || target.remoteHostId || target.orcaRole === 'worker') {
     return;
   }
+  await linkTeammateTask(leadBotId, leadSessionId);
   assertCurrent();
   await setTaskResponsibility(root, leadBotId, leadSessionId, true, assertCurrent, { created: true });
   broadcastBotLinkedProjectsChanged(leadBotId);

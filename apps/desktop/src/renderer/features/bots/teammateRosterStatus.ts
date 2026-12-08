@@ -8,7 +8,10 @@ export function localTeammateStatus(bot: BotProfile, activities: ReadonlyMap<str
   const canonical = activities.get(canonicalBotSessionId(bot) ?? '');
   return resolveTeammateStatus({ unread, failed: bot.needsAttention,
     activities: [canonical ?? (bot.lastMessageRole === 'assistant' ? { phase: 'completed' } : undefined),
-      ...bot.sessions.filter(session => session.role === 'delegation' && session.status !== 'archived' && session.status !== 'deleted')
+      // A task the teammate opened carries the teammate's identity but runs on its own: it never makes
+      // the teammate look busy, exactly like the canonical chat stays free while the task works.
+      ...bot.sessions.filter(session => session.role === 'delegation' && !session.teammateTask
+        && session.status !== 'archived' && session.status !== 'deleted')
         .map(session => activities.get(session.id))] });
 }
 

@@ -17188,6 +17188,11 @@ export function registerMakerIpc(maker: Maker, options: RegisterMakerIpcOptions)
     supportsModelGroupCreate: true,
     supportsAsyncWorktreeCreate: true,
     refineTitle: (id, subject, initial) => { void refineCreatedTaskTitle(id, subject, { initialTitle: initial }); },
+    // A task another computer opens on behalf of this teammate runs with the teammate's identity.
+    bindCreatedTask: async (targetSessionId, senderSessionId) => {
+      const record = await captureBotCreatedTaskResponsibility(senderSessionId);
+      if (record) await record(targetSessionId, senderSessionId);
+    },
     listProjects: options => listProjects({ ...options, callerSessionId: undefined }),
     sessionControl: {
       getSessionRuntime: (params) => handoffSessionControl
@@ -20527,7 +20532,7 @@ export function registerMakerIpc(maker: Maker, options: RegisterMakerIpcOptions)
     unlinkBotCollabSession,
     recordBotCreatedTask: async (sourceSessionId, createdSessionId) => {
       const record = await captureBotCreatedTaskResponsibility(sourceSessionId);
-      if (record) await record(createdSessionId);
+      if (record) await record(createdSessionId, sourceSessionId);
     },
     recordBotCollabLead: async (leadBotId, leadSessionId) => {
       await recordBotCollabLeadResponsibility(leadBotId, leadSessionId);

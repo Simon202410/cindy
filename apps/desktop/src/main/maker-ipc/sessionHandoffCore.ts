@@ -279,6 +279,11 @@ export function createSessionHandoffHandler(deps: {
   send(params: SessionHandoffSendParams): Promise<SessionHandoffSendResult>;
   /** Host-only, after authenticating an existing task's inbound message. */
   sendTaskReturn?(params: SessionHandoffSendParams, assertAccess: () => void): Promise<SessionHandoffSendResult>;
+  /**
+   * Host-only, after an authenticated create: the same teammate that sent it on this computer owns
+   * the new task too, so a task opened remotely from its chat runs as the teammate here.
+   */
+  bindCreatedTask?(targetSessionId: string, senderSessionId: string): Promise<void>;
   create?: ReturnType<typeof createRemoteSessionOpener>;
   supportsPluginEngineCreate?: boolean;
   supportsModelGroupCreate?: boolean;
@@ -390,6 +395,9 @@ export function createSessionHandoffHandler(deps: {
         return opened;
       }
       created = opened;
+      // A task the sender's teammate opened on this computer is still that teammate's task. The
+      // sender's own link is read here; a teammate's identity never crosses the wire.
+      await deps.bindCreatedTask?.(targetSessionId, `${controllerDeviceId}::${senderSessionId}`).catch(() => undefined);
     }
     const sendParams: SessionHandoffSendParams = {
       autoReviewUserText: plugin ? body : { kind: 'agent-request', request: requestSource ?? { userText: null } },

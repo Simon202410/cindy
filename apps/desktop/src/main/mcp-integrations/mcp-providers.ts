@@ -2080,7 +2080,7 @@ export function createDesktopMcpProviders(deps: DesktopMcpProvidersDeps): LiziMc
             reportGroupTaskCreated(dispatcherSessionId, { taskId: result.targetSessionId, deviceId: null,
               title: result.targetTitle || title?.trim() || normalizeAutoTitle(message) });
           if (localCreated && recordCreation) {
-            try { await recordCreation(result.targetSessionId); }
+            try { await recordCreation(result.targetSessionId, dispatcherSessionId); }
             catch { return { ...result, responsibilityRecorded: false }; }
           }
           return result;

@@ -7,6 +7,7 @@ import { isTeammateTaskSession } from '../../shared/sessionSource.js';
 import { getDbClient } from '../localDb/client/current.js';
 import { sessions } from '../localDb/schema.js';
 import { IM_SESSION_CHANNEL_SQL } from '../localDb/sessionQueries.js';
+import { TEAMMATE_TASK_LINK_PREFIX_LIKE } from '../../shared/teammateTaskLink.js';
 
 const LEGACY_SCHEDULE_TITLE_PREFIX = '[Schedule] ';
 
@@ -20,6 +21,8 @@ export interface AgentIslandSessionSidebarFacts {
   workingDir: string | null;
   projectDir: string | null;
   companionRole: string | null;
+  /** The link is a task the teammate opened, so hide rules treat the row as an ordinary task. */
+  companionTask: boolean;
 }
 
 export async function readAgentIslandSessionSidebarFacts(
@@ -36,6 +39,9 @@ export async function readAgentIslandSessionSidebarFacts(
         workingDir: sessions.workingDir,
         projectDir: sessions.projectDir,
         companionRole: sql<string | null>`(SELECT l.role FROM bot_session_links l WHERE l.session_id = ${sessions.id} LIMIT 1)`,
+        // A task the teammate opened is an ordinary task row, not the teammate's own conversation.
+        companionTask: sql<number | null>`(SELECT 1 FROM bot_session_links l WHERE l.session_id = ${sessions.id}
+          AND l.role = 'delegation' AND l.route_key LIKE ${TEAMMATE_TASK_LINK_PREFIX_LIKE} LIMIT 1)`,
       })
       .from(sessions)
       .where(eq(sessions.id, sessionId))
@@ -50,6 +56,7 @@ export async function readAgentIslandSessionSidebarFacts(
       workingDir: row.workingDir ?? null,
       projectDir: row.projectDir ?? null,
       companionRole: row.companionRole ?? null,
+      companionTask: Boolean(row.companionTask),
     };
   } catch {
     return null;
@@ -70,6 +77,9 @@ export function isLocalSessionHiddenByFallbackRules(
   ) {
     return false;
   }
+  // A task the buddy opened is an ordinary task row: it stays in the list, also while the
+  // "hide teammate tasks" rule is on, because a person keeps the work they asked for.
+  if (facts.companionTask) return false;
   if (rules.hideAutomations) {
     if (
       facts.source === 'scheduler'

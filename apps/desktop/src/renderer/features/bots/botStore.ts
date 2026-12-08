@@ -160,6 +160,11 @@ export interface BotSessionProjection {
    * counting sessions.
    */
   kind: 'chat' | 'worker' | 'history' | 'group' | 'channel' | 'thread' | 'routine';
+  /**
+   * A task the teammate opened (role `delegation` with a `created-by-session:` route), not one of
+   * its own conversations. The chat links to it; the roster keeps the teammate's own activity.
+   */
+  teammateTask?: true;
   updatedAt: number;
   status?: 'active' | 'archived' | 'deleted';
   role?: 'canonical' | 'delegation' | 'history' | 'group' | 'channel' | 'thread' | 'routine';

@@ -8951,6 +8951,7 @@ describe('灵动岛点击优先唤起已拖出的副窗口', () => {
           workingDir: '/repo',
           projectDir: '/repo',
           companionRole: null,
+          companionTask: false,
         };
       }
       return null;
@@ -8995,7 +8996,7 @@ describe('灵动岛点击优先唤起已拖出的副窗口', () => {
 
     resolveChildFacts({
       source: 'desktop', title: 'Child task', pinnedAt: null, hasCreatedBySession: true,
-      workingDir: '/repo', projectDir: '/repo', companionRole: null,
+      workingDir: '/repo', projectDir: '/repo', companionRole: null, companionTask: false,
     });
     await Promise.resolve();
     await Promise.resolve();

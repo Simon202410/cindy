@@ -2614,6 +2614,8 @@ export class AgentIslandService {
         workingDir: cached.workingDir,
         projectDir: cached.projectDir ?? null,
         companionRole: cached.companion?.groupId ? 'group' : (cached.companion ? 'canonical' : null),
+        // The cached companion record has no route key; the persisted facts decide this row's kind.
+        companionTask: false,
       },
       visibility.fallbackRules,
     );
