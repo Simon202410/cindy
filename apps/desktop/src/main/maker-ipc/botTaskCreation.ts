@@ -87,13 +87,9 @@ async function resolveBotTaskCreator(callerSessionId: string): Promise<string | 
     .innerJoin(botProfiles, eq(botProfiles.id, botSessionLinks.botId))
     .where(and(
       eq(botSessionLinks.sessionId, callerSessionId),
-      // A task the teammate opened is one of its lanes too: the work it hands on continues as the
-      // same teammate, so it can open another task or fix this one.
-      inArray(botSessionLinks.role, ['canonical', 'thread', 'channel', 'group', 'routine', 'delegation']),
-      // Everything but its own conversations is already a desktop task; only those carry source 'bot'.
-      or(eq(sessions.source, 'bot'), eq(botSessionLinks.role, 'delegation')),
+      inArray(botSessionLinks.role, ['canonical', 'thread', 'channel', 'group', 'routine', 'delegation', 'collab']),
       isNull(botSessionLinks.archivedAt),
-      eq(sessions.status, 'active'),
+      or(eq(sessions.source, 'bot'), inArray(botSessionLinks.role, ['delegation', 'collab'])),      eq(sessions.status, 'active'),
       isNull(sessions.remoteHostId),
       eq(botProfiles.status, 'active'),
     ))

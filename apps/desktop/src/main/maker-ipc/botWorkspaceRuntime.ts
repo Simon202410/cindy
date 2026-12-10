@@ -22,6 +22,7 @@ export interface BotWorkspaceRuntimeDeps {
   ownerUserDataPath?: () => string;
   legacyUserDataPath?: () => string;
   isDirectory?: (dir: string) => Promise<boolean>;
+  assertWritable?: () => void;
 }
 
 export async function privateBotWorkspace(botId: string, projectMode: boolean, deps: BotWorkspaceRuntimeDeps = {}) {
@@ -32,7 +33,9 @@ export async function privateBotWorkspace(botId: string, projectMode: boolean, d
     const workingDir = projectDir ?? (await (deps.isDirectory ?? isExistingDirectory)(workspace) ? workspace : undefined);
     return { projectDir, workspaceKind: projectDir ? 'project' as const : 'dialogue' as const, workingDir };
   }
-  const workingDir = await (deps.ensureWorkspaceDir ?? ensureBotWorkspaceDir)(root, botId, (deps.legacyUserDataPath ?? getUserDataDir)());
+  const workingDir = await (deps.ensureWorkspaceDir ?? ensureBotWorkspaceDir)(
+    root, botId, (deps.legacyUserDataPath ?? getUserDataDir)(), deps.assertWritable,
+  );
   return { projectDir: null, workspaceKind: 'dialogue' as const, workingDir };
 }
 
@@ -139,8 +142,8 @@ export async function prepareBotWorkspaceRuntime(
   }
 }
 
-export async function readTeammateProjectMode(botId: string): Promise<boolean> {
-  const [row] = await getDbClient().drizzle
+export async function readTeammateProjectMode(botId: string, client = getDbClient()): Promise<boolean> {
+  const [row] = await client.drizzle
     .select({ config: botProfileVersions.capabilitiesJson })
     .from(botProfiles)
     .innerJoin(botProfileVersions, and(

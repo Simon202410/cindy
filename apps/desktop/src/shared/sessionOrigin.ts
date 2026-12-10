@@ -10,6 +10,8 @@ export interface SessionCreatedBy {
   botName?: string;
   /** 发起创建时来源任务所属伙伴的 ID（可选，仅用于筛选与跳转）。 */
   botId?: string;
+  groupId?: string;
+  groupName?: string;
   /** 发起创建时来源任务里对应那一段对话的锚点消息 clientId（可选，仅用于点击定位）。 */
   messageClientId?: string;
 }
@@ -30,6 +32,8 @@ export function buildSessionCreatedBy(input: {
   deviceName?: unknown;
   botId?: unknown;
   botName?: unknown;
+  groupId?: unknown;
+  groupName?: unknown;
   messageClientId?: unknown;
 }): SessionCreatedBy | null {
   const sessionId = boundedId(input.sessionId, MAX_ID);
@@ -39,7 +43,8 @@ export function buildSessionCreatedBy(input: {
   const deviceName = deviceId ? sanitizeSourceName(input.deviceName) : undefined;
   const botId = boundedId(input.botId, MAX_DEVICE_ID);
   const botName = sanitizeSourceName(input.botName);
-  const messageClientId = sanitizeSourceMessageClientId(input.messageClientId);
+  const groupId = botId ? null : boundedId(input.groupId, MAX_DEVICE_ID);
+  const groupName = groupId ? sanitizeSourceName(input.groupName) : undefined;  const messageClientId = sanitizeSourceMessageClientId(input.messageClientId);
   return {
     kind: 'session',
     sessionId,
@@ -48,6 +53,8 @@ export function buildSessionCreatedBy(input: {
     ...(deviceName ? { deviceName } : {}),
     ...(botId ? { botId } : {}),
     ...(botName ? { botName } : {}),
+    ...(groupId ? { groupId } : {}),
+    ...(groupName ? { groupName } : {}),
     ...(messageClientId ? { messageClientId } : {}),
   };
 }
@@ -72,6 +79,8 @@ export function parseSessionCreatedBy(raw: unknown): SessionCreatedBy | null {
     deviceName: record.deviceName,
     botId: record.botId,
     botName: record.botName,
+    groupId: record.groupId,
+    groupName: record.groupName,
     messageClientId: record.messageClientId,
   });
 }

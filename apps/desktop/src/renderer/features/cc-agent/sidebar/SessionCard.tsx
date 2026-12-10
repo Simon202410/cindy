@@ -16,6 +16,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import type {
   DragEvent as ReactDragEvent,
   MouseEvent as ReactMouseEvent,
+  ReactElement,
   ReactNode,
   RefObject,
 } from 'react';
@@ -45,6 +46,7 @@ import { toast } from '@/lib/toast';
 import { buildSessionDeepLink } from '@/lib/deepLink';
 import { createLogger } from '@/lib/logger';
 import type { Session } from '@/lib/ccAgent.types';
+import { isArchivedOrcaWorkerSession } from '@/lib/orcaSessionIdentity';
 import { usePrActions, usePrRefsForSession } from '@/contexts/PrRefsContext';
 import { buildSessionInfoPieces, SessionInfoMeta, type SessionInfoPiece } from './SessionInfoMeta';
 import { useTaskInfoWorktree, type SessionWorktreeInfo } from './sessionWorktreeInfo';
@@ -98,6 +100,7 @@ import {
 import { useSidebarIssueConfirm } from './useSidebarIssueConfirm';
 import { Tip } from '@/components/ui/tooltip';
 import { BotFollowMark, useSessionFollowers } from '@/features/bots/BotFollowMark';
+import { BuddyTaskOwnerMark, useSessionBuddyOwner } from '@/features/bots/BuddyTaskOwnerMark';
 import { SidebarRightStatusIndicator } from './SidebarRightStatusIndicator';
 import { shouldPrefetchSessionOnPointerDown } from './sessionSwitchPrefetch';
 import { useCindyMakeActivity } from './useCindyMakeActivity';
@@ -139,7 +142,10 @@ export type SessionCardProps = SessionItemProps & {
 export const SessionCard = withSidebarNavigation<SessionCardProps>(function SessionCard({
   navigate,
   inboxMode = false,
+  pinnedRow = false,
   inboxRemoteRank,
+  inboxAttention,
+  taskInfoMode,
   hideInboxActions = false,
   session,
   isActive,
@@ -162,10 +168,19 @@ export const SessionCard = withSidebarNavigation<SessionCardProps>(function Sess
   isFirst = false,
   hideBottomDivider = false,
   navigationOnly = false,
+  allowInboxActions = false,
+  navigationActions,
+  registerPrInfo = true,
   sharedTaskRole,
 }: SessionCardProps & SidebarNavigationProps) {
   const { t } = useTranslation();
   const followers = useSessionFollowers(session);
+  const buddyOwner = useSessionBuddyOwner(session);
+  // A buddy-owned task shows that buddy's avatar in front of the title; the trailing mark keeps
+  // only the buddies that are not already shown there.
+  const trailingFollowers = buddyOwner
+    ? followers.filter((bot) => bot.id !== buddyOwner.bot.id || !bot.taskRelation)
+    : followers;
   const cindyMakeActivity = useCindyMakeActivity(session);
   const cindyMakePreparing = cindyMakeActivity === 'building' ? undefined : cindyMakeActivity;
   const ordinalBadge = useSessionOrdinalBadge(session.id);
@@ -194,7 +209,7 @@ export const SessionCard = withSidebarNavigation<SessionCardProps>(function Sess
     title: session.title,
     recordStatus: session.status,
     liveActivity,
-    attentionKind: inboxRemoteRank === undefined ? attentionKind : inboxRemoteRank === LIVE_TASK_PRIORITY.waiting ? 'awaiting' : undefined,
+    attentionKind: inboxAttention ?? (inboxRemoteRank === undefined ? attentionKind : inboxRemoteRank === LIVE_TASK_PRIORITY.waiting ? 'awaiting' : undefined),
     isUrgentFromContext:
       (inboxRemoteRank === undefined && isUrgentFromContext) ||
       remoteSchedule?.hasUnreadFailedRun === true ||
@@ -240,10 +255,11 @@ export const SessionCard = withSidebarNavigation<SessionCardProps>(function Sess
   const remoteWritesBlocked = isRemoteSessionWriteBlocked(session);
   const isAutomationGenerated = isAutomationGeneratedSession(session);
   const boundSchedules = useSessionBoundSchedules(session.id, session.deviceLinkDeviceId);
-  const { fields: taskInfoFields } = useTaskInfoFields();
+  const { fields: taskInfoFields } = useTaskInfoFields(taskInfoMode);
   const rowIdentity = resolveSidebarRowIdentity({
     session,
     taskInfoFields,
+    pinnedRow,
     inboxMode,
     sourceLabel,
     hideRemoteIcon,
@@ -277,14 +293,14 @@ export const SessionCard = withSidebarNavigation<SessionCardProps>(function Sess
   );
   const canHighlightDisplayTitle = canHighlightSessionDisplayTitle(session, t);
   const isArchived = session.status === 'archived';
+  const inboxActionsEnabled = inboxMode && (!navigationOnly || allowInboxActions);
   const offlineInboxIntent = useOfflineInboxIntent(session.deviceLinkDeviceId, session.id);
   const canOfflineInboxQueue =
-    inboxMode &&
-    !navigationOnly &&
+    inboxActionsEnabled &&
     Boolean(session.deviceLinkDeviceId) &&
     !isSharedTaskPeer(session.deviceLinkDeviceId ?? '') &&
     isRemoteSessionWriteBlocked(session);
-  const canQueueOfflineArchive = !navigationOnly && canQueueOfflineSessionArchive(session);
+  const canQueueOfflineArchive = (!navigationOnly || inboxActionsEnabled) && canQueueOfflineSessionArchive(session);
   const pendingOfflineArchive = isArchived && canQueueOfflineArchive && isOfflineArchiveIntent(offlineInboxIntent);
   const hoverText = pluginPage
     ? session.pluginPageHoverText
@@ -294,8 +310,9 @@ export const SessionCard = withSidebarNavigation<SessionCardProps>(function Sess
   const canQuickArchive =
     !navigationOnly && !isArchived && !isEmpty && (!remoteWritesBlocked || canQueueOfflineArchive);
   const canInboxComplete =
-    inboxMode && !navigationOnly && !isArchived && !isEmpty && (!remoteWritesBlocked || canOfflineInboxQueue);
-  const showCardUnarchiveAction = isArchived && (!remoteWritesBlocked || pendingOfflineArchive);
+    inboxActionsEnabled && !isArchived && !isEmpty && (!remoteWritesBlocked || canOfflineInboxQueue);
+  const canUnarchive = !isArchivedOrcaWorkerSession(session) && (!remoteWritesBlocked || pendingOfflineArchive);
+  const showCardUnarchiveAction = isArchived && canUnarchive;
   const showCardCompleteAction = canInboxComplete && inboxMode && !hideInboxActions;
   const bodyPreview = resolveSessionCardBody({
     variant,
@@ -334,7 +351,7 @@ export const SessionCard = withSidebarNavigation<SessionCardProps>(function Sess
     : null;
   const listPreview = awaitingText ?? preparationText ?? runningDetail ?? bodyPreview;
   const cardPreview = awaitingText ?? preparationText ?? bodyPreview;
-  const hasTitleMarks = !!session.tags?.length || (showTeammate && followers.length > 0);
+  const hasTitleMarks = !!session.tags?.length || (showTeammate && trailingFollowers.length > 0);
   const cardPrRefs = usePrRefsForSession(session.id);
   const cardInfoPrRef = taskInfoFields.includes('pr') ? cardPrRefs[0] : undefined;
   const cardInfoWorktree = useTaskInfoWorktree(session, taskInfoFields.includes('worktree'));
@@ -347,7 +364,7 @@ export const SessionCard = withSidebarNavigation<SessionCardProps>(function Sess
     cardInfoWorktree != null,
   );
   const { registerPrConsumer } = usePrActions();
-  const wantsPrInfo = taskInfoFields.includes('pr');
+  const wantsPrInfo = registerPrInfo && taskInfoFields.includes('pr');
   const remoteDeviceId = session.deviceLinkDeviceId;
   useEffect(() => {
     if (!wantsPrInfo) return undefined;
@@ -535,12 +552,13 @@ export const SessionCard = withSidebarNavigation<SessionCardProps>(function Sess
     onAction(session.id, 'archive');
   }, [canQueueOfflineArchive, remoteWritesBlocked, session.id, onAction, t]);
   const handleUnarchiveSelect = useCallback(() => {
+    if (!canUnarchive) return;
     if (remoteWritesBlocked && !pendingOfflineArchive) {
       toast.warning(t('ccAgent.remoteSession.actionsUnavailable'));
       return;
     }
     onAction(session.id, 'unarchive');
-  }, [pendingOfflineArchive, remoteWritesBlocked, session.id, onAction, t]);
+  }, [canUnarchive, pendingOfflineArchive, remoteWritesBlocked, session.id, onAction, t]);
   const handleDeleteSelect = useCallback(() => {
     if (remoteWritesBlocked) {
       toast.warning(t('ccAgent.remoteSession.actionsUnavailable'));
@@ -698,6 +716,7 @@ export const SessionCard = withSidebarNavigation<SessionCardProps>(function Sess
   const titlePrefixNode = (
     <>
       {statusIconNode}
+      {buddyOwner ? <BuddyTaskOwnerMark owner={buddyOwner} /> : null}
       {sharedTaskRole === 'owned' ? (
         <>
           <span className="inline-block w-1.5" aria-hidden />
@@ -885,12 +904,12 @@ export const SessionCard = withSidebarNavigation<SessionCardProps>(function Sess
                       : displayTitle}
                   </SidebarTitleMarquee>
                   <TaskTagDots tags={session.tags} />
-                  {showTeammate && <BotFollowMark followers={followers} />}
+                  {showTeammate && <BotFollowMark followers={trailingFollowers} />}
                   {showTaskOriginMark && (
                     <SessionOriginMark
                       session={session}
                       isActive={isActive}
-                      suppressTaskOrigin={showTeammate && followers.length > 0 && Boolean(session.createdBySession?.botId)}
+                      suppressTaskOrigin={Boolean(buddyOwner) || (showTeammate && followers.length > 0 && Boolean(session.createdBySession?.botId))}
                     />
                   )}
                   {showRemoteIcon && remoteIconKind && (
@@ -941,7 +960,9 @@ export const SessionCard = withSidebarNavigation<SessionCardProps>(function Sess
                 session={session}
                 inboxMode={inboxMode}
                 hideInboxActions={hideInboxActions}
+                allowInboxActions={allowInboxActions}
                 navigationOnly={navigationOnly}
+                navigationActions={navigationActions}
                 pieces={cardInfoPieces}
                 prRef={cardInfoPrRef}
                 worktree={cardInfoWorktree ?? undefined}
@@ -964,7 +985,7 @@ export const SessionCard = withSidebarNavigation<SessionCardProps>(function Sess
                   if (!canOfflineInboxQueue) prefetchRemovalPreflight();
                   onAction(session.id, 'complete');
                 }}
-                canUnarchive={!remoteWritesBlocked || pendingOfflineArchive}
+                canUnarchive={canUnarchive}
                 onUnarchive={handleUnarchiveSelect}
                 yieldToOrdinalBadge={ordinalBadgeLabel != null}
                 ordinalBadgeLabel={ordinalBadgeLabel}
@@ -1089,9 +1110,11 @@ export const SessionCard = withSidebarNavigation<SessionCardProps>(function Sess
             )}
           >
             <div
-              className={cn('min-w-0', isEditing && 'invisible')}
+              className={cn('flex min-w-0 items-center gap-1.5', isEditing && 'invisible')}
               style={{ textIndent: 0, paddingLeft: 0 }}
             >
+              <BuddyTaskOwnerMark owner={buddyOwner} />
+              <div className="min-w-0 flex-1">
               {isEditing ? (
                 <span className="block truncate text-12 font-semibold leading-[1.22] tracking-[-0.005em]">
                   {displayTitle}
@@ -1116,11 +1139,12 @@ export const SessionCard = withSidebarNavigation<SessionCardProps>(function Sess
                     : displayTitle}
                 </SidebarTitleMarquee>
               )}
+              </div>
             </div>
             {!isEditing && hasTitleMarks ? (
               <span className="flex h-[1.22em] shrink-0 items-center gap-1.5 text-12">
                 <TaskTagDots tags={session.tags} />
-                {showTeammate && <BotFollowMark followers={followers} />}
+                {showTeammate && <BotFollowMark followers={trailingFollowers} />}
               </span>
             ) : null}
             {!isEditing && canQuickArchive && archivePending ? (
@@ -1190,13 +1214,14 @@ export const SessionCard = withSidebarNavigation<SessionCardProps>(function Sess
               isActive={isActive}
               size={11}
             />
+            {buddyOwner ? <BuddyTaskOwnerMark owner={buddyOwner} /> : null}
             {renderAutomationMeta(11)}
             {showTaskOriginMark && (
               <SessionOriginMark
                 session={session}
                 isActive={isActive}
                 size={11}
-                suppressTaskOrigin={showTeammate && followers.length > 0 && Boolean(session.createdBySession?.botId)}
+                suppressTaskOrigin={Boolean(buddyOwner) || (showTeammate && followers.length > 0 && Boolean(session.createdBySession?.botId))}
               />
             )}
             {showRemoteIcon && remoteIconKind && (
@@ -1312,7 +1337,9 @@ function TimeActionsSlot({
   session,
   inboxMode = false,
   hideInboxActions = false,
+  allowInboxActions = false,
   navigationOnly = false,
+  navigationActions,
   pieces,
   prRef,
   worktree,
@@ -1336,7 +1363,9 @@ function TimeActionsSlot({
   session: Session;
   inboxMode?: boolean;
   hideInboxActions?: boolean;
+  allowInboxActions?: boolean;
   navigationOnly?: boolean;
+  navigationActions?: readonly ReactElement[];
   snoozeAction?: SnoozeAction;
   pieces: readonly SessionInfoPiece[];
   prRef?: SessionPrRef;
@@ -1361,13 +1390,15 @@ function TimeActionsSlot({
   const { t } = useTranslation();
   const [snoozeOpen, setSnoozeOpen] = useState(false);
   const actionsOpen = menuOpen || snoozeOpen;
-  const canSnooze = inboxMode && !hideInboxActions && !isArchived && (canUnarchive || canSnoozeOverride) && !!snoozeAction;
+  const inboxActionsEnabled = inboxMode && (!navigationOnly || allowInboxActions);
+  const canSnooze = inboxActionsEnabled && !hideInboxActions && !isArchived && (canUnarchive || canSnoozeOverride) && !!snoozeAction;
   const showUnarchiveAction = isArchived && canUnarchive;
   const showCompleteAction = canInboxComplete && inboxMode && !hideInboxActions;
   const showArchiveAction = canQuickArchive && !inboxMode;
-  const hasHoverActions =
-    !navigationOnly &&
+  const showSessionActions =
+    (!navigationOnly || inboxActionsEnabled) &&
     (!inboxMode || canSnooze || showUnarchiveAction || showCompleteAction);
+  const hasHoverActions = Boolean(navigationActions?.length) || showSessionActions;
   return (
     <div className="group/slot relative ml-auto flex h-[22px] shrink-0 items-center justify-end">
       <div className="grid h-[22px] grid-cols-[max-content] items-center justify-items-end">
@@ -1439,9 +1470,14 @@ function TimeActionsSlot({
                 actionsOpen ? 'flex' : 'hidden group-hover/card:flex group-focus-within/slot:flex',
               )}
             >
-              {(!inboxMode || canSnooze) && <span className="size-5 shrink-0" />}
-              {showUnarchiveAction || showCompleteAction || showArchiveAction ? (
-                <span className="size-5 shrink-0" />
+              {navigationActions?.map(action => <span key={action.key} className="size-5 shrink-0" />)}
+              {showSessionActions ? (
+                <>
+                  {(!inboxMode || canSnooze) && <span className="size-5 shrink-0" />}
+                  {showUnarchiveAction || showCompleteAction || showArchiveAction ? (
+                    <span className="size-5 shrink-0" />
+                  ) : null}
+                </>
               ) : null}
             </div>
             <div
@@ -1452,53 +1488,58 @@ function TimeActionsSlot({
                   : 'pointer-events-none opacity-0 group-hover/card:pointer-events-auto group-hover/card:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100',
               )}
             >
-              {inboxMode ? (
-                canSnooze && (
-                  <SessionSnoozeAction
-                    action={snoozeAction}
-                    session={session}
-                    isActive={isActive}
-                    onOpenChange={setSnoozeOpen}
-                  />
-                )
-              ) : (
-                <CardAction
-                  variant="list"
-                  isActive={isActive}
-                  label={t('ccAgent.sidebar.sessionMenu.moreActions')}
-                  onClick={onOpenMenu}
-                >
-                  <EllipsisVertical size={14} strokeWidth={2} />
-                </CardAction>
-              )}
-              {showUnarchiveAction ? (
-                <CardAction
-                  variant="list"
-                  isActive={isActive}
-                  label={t('ccAgent.sidebar.sessionMenu.unarchive')}
-                  onClick={() => onUnarchive()}
-                >
-                  <Undo size={14} strokeWidth={2} />
-                </CardAction>
-              ) : showCompleteAction ? (
-                <CardAction
-                  variant="list"
-                  isActive={isActive}
-                  inboxComplete
-                  label={t('ccAgent.sidebar.inbox.complete')}
-                  onClick={() => onComplete()}
-                >
-                  <Check size={14} strokeWidth={2} />
-                </CardAction>
-              ) : showArchiveAction ? (
-                <CardAction
-                  variant="list"
-                  isActive={isActive}
-                  label={t('ccAgent.sidebar.sessionMenu.archived')}
-                  onClick={() => setArchivePending(true)}
-                >
-                  <Archive size={14} strokeWidth={2} />
-                </CardAction>
+              {navigationActions}
+              {showSessionActions ? (
+                <>
+                  {inboxMode ? (
+                    canSnooze && (
+                      <SessionSnoozeAction
+                        action={snoozeAction}
+                        session={session}
+                        isActive={isActive}
+                        onOpenChange={setSnoozeOpen}
+                      />
+                    )
+                  ) : (
+                    <CardAction
+                      variant="list"
+                      isActive={isActive}
+                      label={t('ccAgent.sidebar.sessionMenu.moreActions')}
+                      onClick={onOpenMenu}
+                    >
+                      <EllipsisVertical size={14} strokeWidth={2} />
+                    </CardAction>
+                  )}
+                  {showUnarchiveAction ? (
+                    <CardAction
+                      variant="list"
+                      isActive={isActive}
+                      label={t('ccAgent.sidebar.sessionMenu.unarchive')}
+                      onClick={() => onUnarchive()}
+                    >
+                      <Undo size={14} strokeWidth={2} />
+                    </CardAction>
+                  ) : showCompleteAction ? (
+                    <CardAction
+                      variant="list"
+                      isActive={isActive}
+                      inboxComplete
+                      label={t('ccAgent.sidebar.inbox.complete')}
+                      onClick={() => onComplete()}
+                    >
+                      <Check size={14} strokeWidth={2} />
+                    </CardAction>
+                  ) : showArchiveAction ? (
+                    <CardAction
+                      variant="list"
+                      isActive={isActive}
+                      label={t('ccAgent.sidebar.sessionMenu.archived')}
+                      onClick={() => setArchivePending(true)}
+                    >
+                      <Archive size={14} strokeWidth={2} />
+                    </CardAction>
+                  ) : null}
+                </>
               ) : null}
             </div>
           </>

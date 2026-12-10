@@ -1947,14 +1947,13 @@ export const MarkdownRenderer = memo(function MarkdownRenderer(incoming: Markdow
       <WorkspaceMediaSrc src={raw} workingDir={props.workingDir} enabled={resolveInWorkspace} streaming={props.isStreaming ?? false}>
         {(localSrc = raw) => {
           const mediaOrigin = markdownMediaOrigin(localSrc, props.currentSessionId ? toRemoteMediaOrigin(sessionFileCtx.origin, sessionFileCtx.workingDir) : undefined, props.workingDir);
-          const normalized = localSrc.startsWith('xdt-audio://') && allowPrivilegedLinks
-            ? localSrc
-            : normalizeMarkdownImageSrc(
-              localSrc,
-              props.workingDir,
-              allowPrivilegedLinks || Boolean(props.allowManagedMedia && isManagedMarkdownMediaUrl(localSrc)),
-              mediaOrigin ?? (props.currentSessionId && sessionFileCtx.localConfirmed !== true ? null : undefined),
-            );
+          const allowLocal = allowPrivilegedLinks || Boolean(kind === 'image' && props.allowManagedMedia && isManagedMarkdownMediaUrl(localSrc));
+          const normalized = normalizeMarkdownImageSrc(
+            localSrc,
+            props.workingDir,
+            allowLocal,
+            mediaOrigin ?? (props.currentSessionId && sessionFileCtx.localConfirmed !== true ? null : undefined),
+          );
           if (!normalized) return null;
           const playable = kind === 'audio' ? normalized.replace(/^xdt-file:/, 'xdt-audio:') : normalized;
           return render(rewriteToRemoteMediaOrigin(playable, mediaOrigin), Boolean(mediaOrigin));

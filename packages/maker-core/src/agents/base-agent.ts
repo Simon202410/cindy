@@ -911,6 +911,7 @@ export interface AgentDeps {
     reasoningEffort?: Effort | '';
   }) => void;
 
+  hasCodexUpstreamServerError?: (sessionId: string, threadId: string, turnId: string) => boolean;
   getRejectedCodexDownshiftModel?: (sessionId: string, threadId: string, turnId: string) => CodexDownshiftModelRejection | undefined;
 
   getObservedCodexUpstreamCapacity?: (sessionId: string, threadId: string) => CodexUpstreamCapacitySignal | undefined;
@@ -1157,6 +1158,7 @@ export class TurnDispatchRejectedError extends Error {
 }
 
 export interface DeviceHostedSession {
+  acpSkillsAllowed?: true;
   workingDir: string;
   extraDirs: string[];
   writableDirs: string[];
@@ -1174,7 +1176,7 @@ export interface DeviceHostedSession {
   guest?: boolean;
   guestHome?: string;
   guestProvider?: DeviceHostedGuestProvider;
-  controllerManagedSkills?: { claudePluginRoots: string[] };
+  controllerManagedSkills?: { claudePluginRoots: string[]; hostedManagedSkillDirs?: string[] };
   linkActivity?: () => DeviceHostedLinkActivity;
   onClaudeConfigDir?: (configDir: string) => void;
 }
@@ -1334,7 +1336,14 @@ export type ModelRequestControl = (input: ModelRequestInput) => Promise<{
   request?: Record<string, unknown>;
 }>;
 
+export const REVIEW_LIVE_DELIVERY = Symbol('reviewLiveDelivery');
+
 export interface SendOptions {
+  readonly [REVIEW_LIVE_DELIVERY]?: {
+    readonly threadId: string;
+    check(): void;
+    received(turnId: string): void;
+  };
   readonly [MODEL_REQUEST_CONTROL]?: ModelRequestControl;
   readonly [PI_CACHE_RECOVERY_EXPECTATION]?: import('./pi/cache-compatibility.js').PiCacheCompatibility;
   readonly [ASYNC_QUESTION_ANSWER]?: true;

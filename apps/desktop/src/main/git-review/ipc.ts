@@ -1,8 +1,9 @@
 import { promises as fs } from 'node:fs';
 
-import { ipcMain, shell } from 'electron';
+import { ipcMain, shell, type IpcMainInvokeEvent } from 'electron';
 
 import { requireObject, requireString, throwIpcError } from '../utils/ipcValidate.js';
+import { assertTrustedAppRendererEvent } from '../security/trustedAppRenderer.js';
 import { enqueueGitRepoWrite } from '../git-snapshot/gitRepoWriteQueue.js';
 import { isSafeBranchBaseRef, readBranchDiff, readBranchFileDiff } from './branchReader.js';
 import { createCommitMessageDraft } from './commitMessage.js';
@@ -74,6 +75,20 @@ export const GIT_REVIEW_INVOKE = {
   PULL: 'git-review:pull',
 } as const;
 
+export const GIT_REVIEW_HOST_CLIENT_UNSUPPORTED = [
+  GIT_REVIEW_INVOKE.STAGE_FILE,
+  GIT_REVIEW_INVOKE.UNSTAGE_FILE,
+  GIT_REVIEW_INVOKE.DISCARD_FILE,
+  GIT_REVIEW_INVOKE.STAGE_HUNK,
+  GIT_REVIEW_INVOKE.UNSTAGE_HUNK,
+  GIT_REVIEW_INVOKE.DISCARD_HUNK,
+  GIT_REVIEW_INVOKE.STAGE_ALL,
+  GIT_REVIEW_INVOKE.UNSTAGE_ALL,
+  GIT_REVIEW_INVOKE.DISCARD_ALL,
+  GIT_REVIEW_INVOKE.COMMIT,
+  GIT_REVIEW_INVOKE.PUSH,
+] as const;
+
 export function buildDirtySummary(sessionId: string, scope: ReviewScope, status: ReviewStatus | null): ReviewDirtySummary {
   if (!status) {
     return {
@@ -116,6 +131,8 @@ export const panelReadDeps: GitReviewDeps = {
 
 type GitReviewIpcOptions = Pick<GitReviewDeps, 'isSessionRunning'> & {
   generateCommitMessage?: (prompt: string) => Promise<string>;
+  hostClientMode?: boolean;
+  hostOpenFile?: (event: IpcMainInvokeEvent, payload: unknown) => Promise<void>;
 };
 
 function isGitReviewDeps(value: unknown): value is GitReviewDeps {
@@ -894,6 +911,22 @@ export function registerGitReviewIpc(options: GitReviewIpcOptions = {}): void {
       rethrowReviewIpcError(err);
     }
   });
+
+  if (options.hostClientMode) {
+    const hostOpenFile = options.hostOpenFile;
+    ipcMain.handle(GIT_REVIEW_INVOKE.OPEN_FILE, (event, payload: unknown) => {
+      if (hostOpenFile) return hostOpenFile(event, payload);
+      assertTrustedAppRendererEvent(event);
+      throwIpcError('UNSUPPORTED_CAPABILITY', 'Capability ' + GIT_REVIEW_INVOKE.OPEN_FILE + ' is not supported in host client mode');
+    });
+    for (const channel of GIT_REVIEW_HOST_CLIENT_UNSUPPORTED) {
+      ipcMain.handle(channel, (event) => {
+        assertTrustedAppRendererEvent(event);
+        throwIpcError('UNSUPPORTED_CAPABILITY', 'Capability ' + channel + ' is not supported in host client mode');
+      });
+    }
+    return;
+  }
 
   ipcMain.handle(GIT_REVIEW_INVOKE.OPEN_FILE, async (_event, payload: unknown) => {
     try {
