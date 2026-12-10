@@ -46,6 +46,17 @@ describe('resolveHostContext mappers', () => {
     }).botOwner).toEqual({ botId: 'bot-1', canonical: false });
   });
 
+  it('marks a task the Bot opened so the detached panel stays an ordinary task', () => {
+    expect(contextFromLocalSessionRow({
+      id: 'bot-task', workingDir: '/repo', remoteHostId: null, agentKind: 'pi',
+      botId: 'bot-1', botRole: 'delegation', botRouteKey: 'created-by-session:creator-1',
+    }).botOwner).toEqual({ botId: 'bot-1', canonical: false, teammateTask: true });
+    expect(contextFromLocalSessionRow({
+      id: 'bot-delegated', workingDir: '/repo', remoteHostId: null, agentKind: 'pi',
+      botId: 'bot-1', botRole: 'delegation', botRouteKey: null,
+    }).botOwner).toEqual({ botId: 'bot-1', canonical: false });
+  });
+
   it('fills device-link context from the main mirror list', () => {
     expect(
       contextFromDeviceLinkMirror('device-9', {

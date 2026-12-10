@@ -23,7 +23,7 @@ export interface RsbWindowContext {
   remoteHostId: string | null;
   deviceLinkDeviceId?: string | null;
   subagentsAvailable?: boolean;
-  botOwner?: { botId: string; canonical: boolean } | null;
+  botOwner?: { botId: string; canonical: boolean; teammateTask?: boolean } | null;
   available: boolean;
 }
 

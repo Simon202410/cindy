@@ -5,7 +5,7 @@ import { acceptPluginViewIntent, capturePluginViewIntent } from '@/cindy-brain/p
 import { installedGhostStoragePart } from '../../../../shared/pluginIdentity';
 import { useBotProfiles } from '@/features/bots/botStore';
 import { isBotGroupSidebarSessionId } from '@/features/bots/botGroupSidebarSession';
-import { findBotProfileForSession } from '@/features/bots/botSessionOwners';
+import { isBotChatSession } from '@/features/bots/botSessionOwners';
 import { DetachedBotMenuOwnerContext } from '../botMenuOwnerContext';
 import { useRemoteProjectSessions } from '@/features/device-link/remoteProjectsStore';
 import { isRemoteSessionWriteBlocked } from '@/features/cc-agent/lib/remoteSessionWriteGuard';
@@ -24,7 +24,6 @@ const BOT_SECONDARY_KINDS = new Set<TabKindId>([
   'review',
   'subagents',
   'background-tasks',
-  'terminal',
 ]);
 
 const GROUP_CHAT_ALLOWED_KINDS = new Set<TabKindId>([
@@ -84,10 +83,10 @@ export function useTabCreationMenu({
     };
   }).sort((a, b) => a.title.localeCompare(b.title) || a.instanceId.localeCompare(b.instanceId));
   const bots = useBotProfiles();
-  const bot = sessionId ? findBotProfileForSession(bots, sessionId) : undefined;
+  const botChatSession = sessionId ? isBotChatSession(bots, sessionId) : false;
   const detachedOwner = useContext(DetachedBotMenuOwnerContext);
   const linkedOwner = detachedOwner?.sessionId === sessionId ? detachedOwner : null;
-  const isBotSession = Boolean(bot || linkedOwner);
+  const isBotSession = botChatSession || Boolean(linkedOwner);
   const localSession = useSyncExternalStore(
     sessionsStore.subscribe,
     () => sessionId ? sessionsStore.findById(sessionId) : null,

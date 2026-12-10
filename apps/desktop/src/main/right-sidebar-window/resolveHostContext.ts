@@ -6,6 +6,7 @@ import {
 } from '../device-link/mirrorCacheStore.js';
 import { getDbClient } from '../localDb/client/current.js';
 import { botSessionLinks, sessions } from '../localDb/schema.js';
+import { isTeammateTaskRow } from '../../shared/teammateTaskLink.js';
 import type { RsbWindowContext } from '../../shared/rightSidebarWindow.js';
 
 export function contextFromLocalSessionRow(row: {
@@ -15,6 +16,7 @@ export function contextFromLocalSessionRow(row: {
   agentKind: string;
   botId?: string | null;
   botRole?: string | null;
+  botRouteKey?: string | null;
 }): RsbWindowContext {
   return {
     sessionId: row.id,
@@ -23,7 +25,17 @@ export function contextFromLocalSessionRow(row: {
     deviceLinkDeviceId: null,
     available: true,
     subagentsAvailable: row.agentKind === 'pi' && !row.remoteHostId,
-    ...(row.botId ? { botOwner: { botId: row.botId, canonical: row.botRole === 'canonical' } } : {}),
+    ...(row.botId
+      ? {
+          botOwner: {
+            botId: row.botId,
+            canonical: row.botRole === 'canonical',
+            ...(isTeammateTaskRow({ role: row.botRole ?? '', routeKey: row.botRouteKey ?? null })
+              ? { teammateTask: true }
+              : {}),
+          },
+        }
+      : {}),
   };
 }
 
@@ -81,6 +93,7 @@ async function readLocalSessionContext(sessionId: string): Promise<RsbWindowCont
       status: sessions.status,
       botId: botSessionLinks.botId,
       botRole: botSessionLinks.role,
+      botRouteKey: botSessionLinks.routeKey,
     })
     .from(sessions)
     .leftJoin(botSessionLinks, eq(botSessionLinks.sessionId, sessions.id))

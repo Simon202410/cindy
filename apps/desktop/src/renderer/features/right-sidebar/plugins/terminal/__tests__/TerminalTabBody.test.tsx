@@ -37,6 +37,10 @@ vi.mock('react-i18next', () => ({
   }),
 }));
 vi.mock('@/components/ui/spinner', () => ({ Spinner: () => null }));
+const botProfiles = vi.hoisted(() => ({
+  profiles: [] as Array<{ id: string; sessions: Array<{ id: string; role: string; teammateTask?: true }> }>,
+}));
+vi.mock('@/features/bots/botStore', () => ({ useBotProfiles: () => botProfiles.profiles }));
 vi.mock('../lib/xtermPool', () => ({
   receiveXtermExit: () => true,
   getOrCreateXterm: () => entry,
@@ -95,6 +99,7 @@ beforeEach(() => {
   entry.terminal.rows = 24;
   entry.lastSize = { cols: 80, rows: 24 };
   TestResizeObserver.callback = null;
+  botProfiles.profiles = [];
   vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(800);
   vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(480);
   vi.stubGlobal('ResizeObserver', TestResizeObserver);
@@ -141,6 +146,27 @@ describe('TerminalTabBody terminal capacity', () => {
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'commonUi.retry' })));
     expect(create).toHaveBeenCalledTimes(2);
     expect(screen.queryByText(/^rightSidebar\.terminal\.capacityReached/)).toBeNull();
+  });
+});
+
+describe('TerminalTabBody working directory', () => {
+  it.each([
+    ['buddy-chat', '/', '/buddy/workspace'],
+    ['buddy-task', '/project', '/project'],
+    ['ordinary', '/project', '/project'],
+  ])('opens %s at %s', async (sessionId, cwd, workdir) => {
+    botProfiles.profiles = [{ id: 'bot-1', sessions: [
+      { id: 'buddy-chat', role: 'canonical' },
+      { id: 'buddy-task', role: 'delegation', teammateTask: true },
+    ] }];
+    entry.ptyAttached = false;
+    const create = vi.mocked(window.electronAPI.terminal.create);
+    render(<TerminalTabBody
+      state={{ created: false, exited: null, title: '', shellId: '', shellDisplayName: '' }}
+      ctx={makeContext({ sessionId, workdir })}
+      active
+    />);
+    await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({ cwd })));
   });
 });
 

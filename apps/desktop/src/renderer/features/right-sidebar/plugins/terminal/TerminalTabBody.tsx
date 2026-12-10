@@ -1,11 +1,14 @@
 import { Button } from '@/components/ui/button';
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { RotateCw, AlertTriangle, ServerOff } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import { Spinner } from '@/components/ui/spinner';
+import { isBotChatSession } from '@/features/bots/botSessionOwners';
+import { useBotProfiles } from '@/features/bots/botStore';
 import { extractIpcError } from '@/utils/ipcError';
+import { DetachedBotMenuOwnerContext } from '../../botMenuOwnerContext';
 import type { TabKindHostContext } from '../../types';
 import { getOrCreateXterm, detachXterm, getXtermExit, setXtermExit, onXtermExit, attachXterm, restartXterm, receiveXtermData, receiveXtermExit, recoverHostXterm, restoreHostXterm, type XtermEntry } from './lib/xtermPool';
 import { TERMINAL_CANVAS } from './lib/terminalCanvasColors';
@@ -58,6 +61,11 @@ function RemoteTerminalUnavailable() {
 
 function LocalTerminalTabBody({ state, ctx, active, shellVisible = true }: Props) {
   const { tabId, workdir, patchState } = ctx;
+  const detachedOwner = useContext(DetachedBotMenuOwnerContext);
+  const botProfiles = useBotProfiles();
+  const botChat = detachedOwner?.sessionId === ctx.sessionId
+    || isBotChatSession(botProfiles, ctx.sessionId);
+  const terminalCwd = botChat ? '/' : workdir;
   const { t } = useTranslation();
   const { terminalFamily, terminalSize } = useTerminalFontSettings();
 
@@ -191,7 +199,7 @@ function LocalTerminalTabBody({ state, ctx, active, shellVisible = true }: Props
     const isReattach = state.created;
     const previousExit = getXtermExit(tabId);
     const { cols, rows } = entry.lastSize;
-    const fallbackCwd = workdir || (typeof process !== 'undefined' && process.env?.HOME) || '/';
+    const fallbackCwd = terminalCwd || (typeof process !== 'undefined' && process.env?.HOME) || '/';
     const attachment = restoring
       ? restoreHostXterm(tabId, entry).then(page => page && {
         ...page.session, generation: page.generation, replayFailure: undefined,
@@ -233,7 +241,7 @@ function LocalTerminalTabBody({ state, ctx, active, shellVisible = true }: Props
         attachRequestRef.current = null;
         if (aliveRef.current) setAttachmentPending(false);
       });
-  }, [visible, state.created, state.exited, state.shellDisplayName, restarting, tabId, workdir, patchState]);
+  }, [visible, state.created, state.exited, state.shellDisplayName, restarting, tabId, terminalCwd, patchState]);
 
   useEffect(() => { attach(); }, [attach, exited]);
 
@@ -275,7 +283,7 @@ function LocalTerminalTabBody({ state, ctx, active, shellVisible = true }: Props
     try {
       const result = await restartXterm({
         id: tabId,
-        cwd: workdir || (typeof process !== 'undefined' && process.env?.HOME) || '/',
+        cwd: terminalCwd || (typeof process !== 'undefined' && process.env?.HOME) || '/',
         ...entry?.lastSize,
       });
       if (!isCurrent() || (result.generation && entry?.output?.generation !== result.generation)) return;
@@ -300,7 +308,7 @@ function LocalTerminalTabBody({ state, ctx, active, shellVisible = true }: Props
     } finally {
       if (aliveRef.current) setRestarting(false);
     }
-  }, [restarting, awaitingExitConfirmation, tabId, workdir, patchState, recoverOutput]);
+  }, [restarting, awaitingExitConfirmation, tabId, terminalCwd, patchState, recoverOutput]);
 
   return (
     <div className="relative h-full w-full" style={{ backgroundColor: TERMINAL_CANVAS.background }}>

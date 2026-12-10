@@ -25,7 +25,7 @@ const m = vi.hoisted(() => ({
   openSideChat: vi.fn(async () => true),
   canSideChat: false,
   ghosts: [] as unknown[],
-  profiles: [] as Array<{ id: string; sessions: Array<{ id: string; role: string }> }>,
+  profiles: [] as Array<{ id: string; sessions: Array<{ id: string; role: string; teammateTask?: true }> }>,
   rows: new Map<string, { remoteHostId?: string | null; deviceLinkDeviceId?: string | null; deviceLinkConnectionStatus?: string }>(),
 }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
@@ -145,6 +145,30 @@ it('shows shortcuts only for equivalent tab creation in the host with keyboard h
     fireEvent.click(entry(surface, fileBrowser));
   }
   expect(onSelect.mock.calls).toEqual([['file-browser'], ['file-browser']]);
+});
+
+it('keeps the task panels for a task the teammate opened and gives the buddy chat a terminal', () => {
+  m.profiles = [{ id: 'bot-1', sessions: [
+    { id: 'bot-main', role: 'canonical' },
+    { id: 'buddy-task', role: 'delegation', teammateTask: true },
+  ] }];
+  registerMenu('terminal', 'Terminal', 25);
+  registerMenu('background-tasks', 'Background tasks', 20);
+  const labels = (sessionId: string) => {
+    const view = render(<Entries sessionId={sessionId} onSelect={vi.fn()} subagentsAvailable />);
+    const buttons = within(screen.getByTestId('menu')).getAllByRole('button')
+      .map(button => button.getAttribute('aria-label') ?? button.textContent);
+    view.unmount();
+    return buttons;
+  };
+  expect(labels('bot-main')).toContain('Terminal');
+  expect(labels('bot-main')).not.toContain('rightSidebar.tabs.kinds.review');
+  expect(labels('buddy-task')).toEqual(expect.arrayContaining([
+    'Terminal',
+    'rightSidebar.tabs.kinds.review',
+    'rightSidebar.tabs.kinds.subagents',
+    'Background tasks',
+  ]));
 });
 
 it('shows identical action names and order in both entry surfaces', () => {

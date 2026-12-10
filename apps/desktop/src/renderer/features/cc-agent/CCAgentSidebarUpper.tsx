@@ -1649,6 +1649,7 @@ function ExpandedView({
   const dedupeInboxNestedTasks = filter.inbox.creators === 'all' && nestedTaskKeys.size > 0;
   const alreadyShownWithPartner = useCallback((session: Session) => (
     session.status === 'active' && !session.pinnedAt &&
+    !session.createdBySession?.botId && !session.createdBySession?.botName &&
     nestedTaskKeys.has(`${session.deviceLinkDeviceId ?? ''}:${session.id}`)
   ), [nestedTaskKeys]);
   const inboxFilter = filter.inbox;

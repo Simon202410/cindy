@@ -15,6 +15,14 @@ export function findBotProfileForSession(
   );
 }
 
+export function isBotChatSession(
+  profiles: readonly BotProfile[],
+  sessionId: string,
+): boolean {
+  const bot = findBotProfileForSession(profiles, sessionId);
+  return Boolean(bot && !bot.sessions.find((session) => session.id === sessionId)?.teammateTask);
+}
+
 export interface BotSessionEntryTarget {
   route: string;
   consumesAlert: boolean;

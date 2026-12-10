@@ -358,9 +358,14 @@ function PrimaryWindowRightSidebarContextSync({
   const sidebarBot = sessionId
     ? findBotProfileForSession(sidebarBotProfiles, sessionId)
     : undefined;
+  const sidebarBotSession = sidebarBot?.sessions.find((entry) => entry.id === sessionId);
   const sidebarBotOwner =
     sidebarBot && sessionId
-      ? { botId: sidebarBot.id, canonical: canonicalBotSessionId(sidebarBot) === sessionId }
+      ? {
+          botId: sidebarBot.id,
+          canonical: canonicalBotSessionId(sidebarBot) === sessionId,
+          ...(sidebarBotSession?.teammateTask ? { teammateTask: true } : {}),
+        }
       : null;
 
   useEffect(() => {
@@ -381,6 +386,7 @@ function PrimaryWindowRightSidebarContextSync({
     subagentsAvailable,
     sidebarBot?.id,
     sidebarBotOwner?.canonical,
+    sidebarBotOwner?.teammateTask,
     available,
   ]);
   return null;

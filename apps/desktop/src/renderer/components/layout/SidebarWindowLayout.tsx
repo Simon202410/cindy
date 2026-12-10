@@ -37,7 +37,7 @@ interface SidebarWindowContext {
   remoteHostId: string | null;
   deviceLinkDeviceId?: string | null;
   subagentsAvailable?: boolean;
-  botOwner?: { botId: string; canonical: boolean } | null;
+  botOwner?: { botId: string; canonical: boolean; teammateTask?: boolean } | null;
   available: boolean;
 }
 
@@ -260,7 +260,7 @@ export function SidebarWindowLayout() {
       </div>
 
       <div className="relative flex flex-1 flex-col overflow-hidden">
-        <DetachedBotMenuOwnerContext.Provider value={sessionId && ctx?.botOwner
+        <DetachedBotMenuOwnerContext.Provider value={sessionId && ctx?.botOwner && !ctx.botOwner.teammateTask
           ? { sessionId, botId: ctx.botOwner.botId,
               canonical: ctx.botOwner.canonical && !ctx.remoteHostId && !ctx.deviceLinkDeviceId }
           : null}>
