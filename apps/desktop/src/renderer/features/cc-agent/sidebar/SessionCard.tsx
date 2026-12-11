@@ -100,7 +100,7 @@ import {
 import { useSidebarIssueConfirm } from './useSidebarIssueConfirm';
 import { Tip } from '@/components/ui/tooltip';
 import { BotFollowMark, useSessionFollowers } from '@/features/bots/BotFollowMark';
-import { BuddyTaskOwnerMark, useSessionBuddyOwner } from '@/features/bots/BuddyTaskOwnerMark';
+import { BuddyTaskOwnerMark, useSessionBuddyOwner, type BuddyTaskOwner } from '@/features/bots/BuddyTaskOwnerMark';
 import { SidebarRightStatusIndicator } from './SidebarRightStatusIndicator';
 import { shouldPrefetchSessionOnPointerDown } from './sessionSwitchPrefetch';
 import { useCindyMakeActivity } from './useCindyMakeActivity';
@@ -719,7 +719,6 @@ export const SessionCard = withSidebarNavigation<SessionCardProps>(function Sess
   const titlePrefixNode = (
     <>
       {statusIconNode}
-      {buddyOwner ? <BuddyTaskOwnerMark owner={buddyOwner} /> : null}
       {sharedTaskRole === 'owned' ? (
         <>
           <span className="inline-block w-1.5" aria-hidden />
@@ -960,6 +959,7 @@ export const SessionCard = withSidebarNavigation<SessionCardProps>(function Sess
             {!isEditing && (
               <TimeActionsSlot
                 snoozeAction={snoozeAction}
+                buddyOwner={buddyOwner}
                 session={session}
                 inboxMode={inboxMode}
                 hideInboxActions={hideInboxActions}
@@ -1116,7 +1116,6 @@ export const SessionCard = withSidebarNavigation<SessionCardProps>(function Sess
               className={cn('flex min-w-0 items-center gap-1.5', isEditing && 'invisible')}
               style={{ textIndent: 0, paddingLeft: 0 }}
             >
-              <BuddyTaskOwnerMark owner={buddyOwner} />
               <div className="min-w-0 flex-1">
               {isEditing ? (
                 <span className="block truncate text-12 font-semibold leading-[1.22] tracking-[-0.005em]">
@@ -1217,7 +1216,6 @@ export const SessionCard = withSidebarNavigation<SessionCardProps>(function Sess
               isActive={isActive}
               size={11}
             />
-            {buddyOwner ? <BuddyTaskOwnerMark owner={buddyOwner} /> : null}
             {renderAutomationMeta(11)}
             {showTaskOriginMark && (
               <SessionOriginMark
@@ -1240,6 +1238,7 @@ export const SessionCard = withSidebarNavigation<SessionCardProps>(function Sess
                 }
               />
             )}
+            {buddyOwner ? <BuddyTaskOwnerMark owner={buddyOwner} /> : null}
             <SessionInfoMeta
               pieces={cardInfoPieces}
               prRef={cardInfoPrRef}
@@ -1337,6 +1336,7 @@ export const SessionCard = withSidebarNavigation<SessionCardProps>(function Sess
 
 function TimeActionsSlot({
   snoozeAction,
+  buddyOwner,
   session,
   inboxMode = false,
   hideInboxActions = false,
@@ -1370,6 +1370,7 @@ function TimeActionsSlot({
   navigationOnly?: boolean;
   navigationActions?: readonly ReactElement[];
   snoozeAction?: SnoozeAction;
+  buddyOwner?: BuddyTaskOwner | null;
   pieces: readonly SessionInfoPiece[];
   prRef?: SessionPrRef;
   worktree?: SessionWorktreeInfo;
@@ -1414,6 +1415,7 @@ function TimeActionsSlot({
             archivePending && 'invisible opacity-0 w-0 overflow-hidden',
           )}
         >
+          {buddyOwner ? <BuddyTaskOwnerMark owner={buddyOwner} /> : null}
           <SessionInfoMeta
             pieces={pieces}
             prRef={prRef}

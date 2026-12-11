@@ -1036,7 +1036,6 @@ export const SessionItem = withSidebarNavigation<SessionItemProps>(function Sess
           draggable={splitDragHandleActive}
           className="min-w-0 flex flex-1 items-center gap-1.5"
         >
-          {!buddyOwner ? null : <BuddyTaskOwnerMark owner={buddyOwner} />}
           {!hasAutomationMeta ? null : boundSchedules.length > 0 ? (
             <ScheduleBindingBadge
               schedules={boundSchedules}
@@ -1133,12 +1132,15 @@ export const SessionItem = withSidebarNavigation<SessionItemProps>(function Sess
               ) : showRightStatus ? (
                 <SidebarRightStatusIndicator kind={rightStatusKind} isActive={isActive} />
               ) : (
-                <SessionInfoMeta
-                  pieces={infoPieces}
-                  prRef={infoPrRef}
-                  worktree={infoWorktree ?? undefined}
-                  isActive={isActive}
-                />
+                <>
+                  {buddyOwner ? <BuddyTaskOwnerMark owner={buddyOwner} /> : null}
+                  <SessionInfoMeta
+                    pieces={infoPieces}
+                    prRef={infoPrRef}
+                    worktree={infoWorktree ?? undefined}
+                    isActive={isActive}
+                  />
+                </>
               )}
             </div>
 
