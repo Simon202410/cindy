@@ -177,6 +177,8 @@ import { useVoiceInputShortcutRecoveryToast } from '@/hooks/useVoiceInputShortcu
 import { usePluginRemovalNoticeToast } from '@/hooks/usePluginRemovalNoticeToast';
 import { requestProjectFocus } from '@/state/pendingProjectFocus';
 import { openNewTaskInProject } from '@/features/cc-agent/lib/newTaskEntry';
+import { applyAskDeepLink } from '@/features/cc-agent/lib/askDeepLink';
+import { useConfirmDialog } from '@/components/ui/confirm-dialog-provider';
 import { cn } from '@/lib/utils';
 import { FloatingUpdateBanner } from '@/components/sidebar/UpdateBanner';
 import { checkForUpdateWithToast } from '@/lib/checkForUpdateWithToast';
@@ -231,9 +233,20 @@ const RSB_TERRITORY_SELECTOR = '[data-panel-drag-root="right-tabs"], [data-rsb-t
  * B2a 起读写统一走 collapsePrefs(按注册表 collapseMemory 声明分发),
  * 存储位置与键不变,这两个包装只固化 right-tabs 的默认值与空 sessionId 短路。
  */
-function readCollapsedFor(sessionId: string | null, defaultOpen: boolean): boolean {
+function isCanonicalPartnerSession(sessionId: string | null): boolean {
+  if (!sessionId) return false;
+  const localBot = findBotProfileForSession(getBotProfiles(), sessionId);
+  if (localBot && canonicalBotSessionId(localBot) === sessionId) return true;
+  return readRemoteBots().some((bot) => bot.sessionId === sessionId);
+}
+
+function readCollapsedFor(sessionId: string | null, defaultOpen: boolean, partnerScope?: boolean): boolean {
   if (!sessionId) return true;
-  const stored = readPanelCollapsed('right-tabs', { sessionId }, true);
+  const stored = readPanelCollapsed(
+    'right-tabs',
+    { sessionId, partnerScope: partnerScope ?? isCanonicalPartnerSession(sessionId) },
+    true,
+  );
   // macOS 主窗按常驻偏好决定默认值，但用户显式展开过的任务必须优先。
   if (window.electronAPI?.platform === 'darwin' && !isSecondaryWindow()) {
     return stored === false ? false : !defaultOpen;
@@ -241,15 +254,24 @@ function readCollapsedFor(sessionId: string | null, defaultOpen: boolean): boole
   return stored;
 }
 
-function writeCollapsedFor(sessionId: string | null, collapsed: boolean): void {
+function writeCollapsedFor(
+  sessionId: string | null,
+  collapsed: boolean,
+  partnerScope?: boolean,
+): void {
   if (!sessionId) return;
-  writePanelCollapsed('right-tabs', { sessionId }, collapsed);
+  writePanelCollapsed(
+    'right-tabs',
+    { sessionId, partnerScope: partnerScope ?? isCanonicalPartnerSession(sessionId) },
+    collapsed,
+  );
 }
 
 interface RightSidebarSessionDeclarationOptions {
   initialCollapsed?: boolean;
   writeInitialCollapsedRecord?: boolean;
   subagentsAvailable?: boolean;
+  partnerScope?: boolean;
 }
 
 const applicationMenuLog = createLogger('ApplicationMenu');
@@ -411,6 +433,7 @@ export function MainLayout() {
   useActiveCompanionWallpaper();
   const isWaitingForSpareAssignment = useIsSecondaryWindowWaitingForAssignment();
   const splitGroup = useSplitGroup();
+  const { confirm: confirmDialog } = useConfirmDialog();
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(getInitialCollapsed);
   const [performanceTraceStatusHost, setPerformanceTraceStatusHost] = useState<HTMLDivElement | null>(null);
   const [sharedTaskInvitation, setSharedTaskInvitation] = useState<{ link: string; id: number } | null>(null);
@@ -498,14 +521,14 @@ export function MainLayout() {
       if (!sameSession || hasInitialCollapsed || pendingReveal) {
         if (pendingReveal) {
           setIsRightSidebarCollapsed(false);
-          writeCollapsedFor(sessionId, false);
+          writeCollapsedFor(sessionId, false, opts.partnerScope);
         } else {
           const nextCollapsed = hasInitialCollapsed
             ? opts.initialCollapsed === true
-            : readCollapsedFor(sessionId, defaultRightSidebarOpenRef.current);
+            : readCollapsedFor(sessionId, defaultRightSidebarOpenRef.current, opts.partnerScope);
           setIsRightSidebarCollapsed(nextCollapsed);
           if (hasInitialCollapsed && opts.writeInitialCollapsedRecord === true) {
-            writeCollapsedFor(sessionId, nextCollapsed);
+            writeCollapsedFor(sessionId, nextCollapsed, opts.partnerScope);
           }
         }
       }
@@ -859,6 +882,7 @@ export function MainLayout() {
         | { type: 'plugin'; pluginId: string }
         | { type: 'local-plugin-share'; snapshotId: string }
         | { type: 'installed-plugin'; ghostId?: string }
+        | { type: 'ask'; plugin?: string; namespace?: string | null; prompt?: string }
         | { type: 'gift-card'; code: string }
         | { type: 'settings-navigation'; target: import('@cindy/maker-shared/settings-navigation').SettingsNavigationTarget }
         | { type: 'plugin-engine-settings'; engineKey: string }
@@ -920,6 +944,23 @@ export function MainLayout() {
             ? `/plugins?ghost=${encodeURIComponent(installedGhostStoragePart(resolved.ghost))}`
             : '/plugins',
         );
+        return;
+      }
+      if (payload.type === 'ask') {
+        void applyAskDeepLink(payload, {
+          getInstalledGhosts: readInstalledGhostsSnapshot,
+          getSetupStatus: (instanceId) => window.electronAPI.ghosts.setupStatus(instanceId),
+          navigate,
+          notifyError: (message) => toast.error(message),
+          confirmReplaceDraft: (options) =>
+            confirmDialog({
+              title: options.title,
+              description: options.description,
+              confirmText: options.confirmText,
+              cancelText: options.cancelText,
+            }),
+          t: (key, params) => t(key, params),
+        });
         return;
       }
       if (payload.type === 'session') {
@@ -997,6 +1038,10 @@ export function MainLayout() {
         void pullChatInvitations();
         return;
       }
+      if (payload.type === 'ask') {
+        void pullChatInvitations();
+        return;
+      }
       if (payload.type !== 'provider-import' && payload.type !== 'shared-task-join' && payload.type !== 'provider-share-join' && payload.type !== 'plugin' && payload.type !== 'local-plugin-share') {
         handleDeepLinkPayload(payload);
         return;
@@ -1041,10 +1086,20 @@ export function MainLayout() {
 
   const rightSidebarRef = useRef<RightSidebarHandle>(null);
 
+  const declaredPartnerScopeFor = useStableCallback((sessionId: string | null): boolean | undefined =>
+    sessionId && latestRightSidebarDeclarationRef.current?.sessionId === sessionId
+      ? latestRightSidebarDeclarationRef.current.opts.partnerScope
+      : undefined,
+  );
+
   const handleOpenRightSidebar = useStableCallback(() => {
     if (!rsbWindow.loaded) return;
     if (rsbDetached) {
-      writeCollapsedFor(rightSidebarSessionId, false);
+      writeCollapsedFor(
+        rightSidebarSessionId,
+        false,
+        declaredPartnerScopeFor(rightSidebarSessionId),
+      );
       void window.electronAPI.rightSidebarWindow
         .open()
         .catch((err) => log.warn('show detached right sidebar failed', err));
@@ -1052,7 +1107,11 @@ export function MainLayout() {
     }
     if (!isRightSidebarCollapsed) return;
     rightSidebarRef.current?.requestAnimateNextChange();
-    writeCollapsedFor(rightSidebarSessionId, false);
+    writeCollapsedFor(
+      rightSidebarSessionId,
+      false,
+      declaredPartnerScopeFor(rightSidebarSessionId),
+    );
     setIsRightSidebarCollapsed(false);
   });
 
@@ -1060,7 +1119,11 @@ export function MainLayout() {
     if (rsbDetached || isRightSidebarCollapsed) return;
     onUserCollapseRightSidebar();
     rightSidebarRef.current?.requestAnimateNextChange();
-    writeCollapsedFor(rightSidebarSessionId, true);
+    writeCollapsedFor(
+      rightSidebarSessionId,
+      true,
+      declaredPartnerScopeFor(rightSidebarSessionId),
+    );
     setIsRightSidebarCollapsed(true);
   });
 
@@ -1097,7 +1160,7 @@ export function MainLayout() {
     if (isMac && defaultRightSidebarOpenRef.current) return;
     rightSidebarRef.current?.requestAnimateNextChange();
     setIsRightSidebarCollapsed(true);
-    writeCollapsedFor(sessionId, true);
+    writeCollapsedFor(sessionId, true, declaredPartnerScopeFor(sessionId));
   });
 
   useEffect(() => {
@@ -1144,7 +1207,7 @@ export function MainLayout() {
       const detachedNow = !isSecondaryWindow() && windowState.detached;
       if (detachedNow) {
         if (!targetSessionId) return;
-        writeCollapsedFor(targetSessionId, targetCollapsed);
+        writeCollapsedFor(targetSessionId, targetCollapsed, opts.partnerScope);
         if (visibility === 'open') {
           detachedHostSessionIdRef.current = detachedHostAfterOpen({
             currentSessionId,
@@ -1163,7 +1226,7 @@ export function MainLayout() {
         return;
       }
       if (targetSessionId === currentSessionId) {
-        writeCollapsedFor(targetSessionId, targetCollapsed);
+        writeCollapsedFor(targetSessionId, targetCollapsed, opts.partnerScope);
         setIsRightSidebarCollapsed((prev) => {
           if (prev === targetCollapsed) return prev;
           if (shouldAnimateSidebarVisibilityRequest(opts)) {
@@ -1172,7 +1235,7 @@ export function MainLayout() {
           return targetCollapsed;
         });
       } else if (targetSessionId) {
-        writeCollapsedFor(targetSessionId, targetCollapsed);
+        writeCollapsedFor(targetSessionId, targetCollapsed, opts.partnerScope);
         if (visibility === 'open' && opts.userInitiated !== false) {
           navigateToSessionRef.current?.(targetSessionId);
         }
@@ -2059,6 +2122,15 @@ export function MainLayout() {
       subscribeVisibleTab: (listener) => {
         rightSidebarActiveTabListeners.current.add(listener);
         return () => { rightSidebarActiveTabListeners.current.delete(listener); };
+      },
+      getTabAvailabilityInput: (sessionId) => {
+        if (rightSidebarSessionIdRef.current !== sessionId) return null;
+        const workdir = rightSidebarWorkdirInfoRef.current;
+        return {
+          remoteHostId: workdir.remoteHostId,
+          deviceLinkDeviceId: workdir.deviceLinkDeviceId,
+          subagentsAvailable: rightSidebarSubagentsAvailableRef.current,
+        };
       },
       setAvailable: setRightSidebarAvailable,
       setSessionId: declareRightSidebarSessionId,

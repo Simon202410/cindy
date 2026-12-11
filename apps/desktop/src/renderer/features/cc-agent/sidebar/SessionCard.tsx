@@ -351,7 +351,10 @@ export const SessionCard = withSidebarNavigation<SessionCardProps>(function Sess
     : null;
   const listPreview = awaitingText ?? preparationText ?? runningDetail ?? bodyPreview;
   const cardPreview = awaitingText ?? preparationText ?? bodyPreview;
-  const hasTitleMarks = !!session.tags?.length || (showTeammate && trailingFollowers.length > 0);
+  const visibleFollowers = showTeammate
+    ? followers
+    : followers.filter((bot) => bot.taskRelation === 'created' || bot.taskRelation === 'owned');
+  const hasTitleMarks = !!session.tags?.length || visibleFollowers.length > 0;
   const cardPrRefs = usePrRefsForSession(session.id);
   const cardInfoPrRef = taskInfoFields.includes('pr') ? cardPrRefs[0] : undefined;
   const cardInfoWorktree = useTaskInfoWorktree(session, taskInfoFields.includes('worktree'));
@@ -904,12 +907,12 @@ export const SessionCard = withSidebarNavigation<SessionCardProps>(function Sess
                       : displayTitle}
                   </SidebarTitleMarquee>
                   <TaskTagDots tags={session.tags} />
-                  {showTeammate && <BotFollowMark followers={trailingFollowers} />}
+                  {visibleFollowers.length > 0 && <BotFollowMark followers={visibleFollowers} />}
                   {showTaskOriginMark && (
                     <SessionOriginMark
                       session={session}
                       isActive={isActive}
-                      suppressTaskOrigin={Boolean(buddyOwner) || (showTeammate && followers.length > 0 && Boolean(session.createdBySession?.botId))}
+                suppressTaskOrigin={Boolean(buddyOwner) || (visibleFollowers.length > 0 && Boolean(session.createdBySession?.botId))}
                     />
                   )}
                   {showRemoteIcon && remoteIconKind && (
@@ -1144,7 +1147,7 @@ export const SessionCard = withSidebarNavigation<SessionCardProps>(function Sess
             {!isEditing && hasTitleMarks ? (
               <span className="flex h-[1.22em] shrink-0 items-center gap-1.5 text-12">
                 <TaskTagDots tags={session.tags} />
-                {showTeammate && <BotFollowMark followers={trailingFollowers} />}
+                {visibleFollowers.length > 0 && <BotFollowMark followers={visibleFollowers} />}
               </span>
             ) : null}
             {!isEditing && canQuickArchive && archivePending ? (
@@ -1221,7 +1224,7 @@ export const SessionCard = withSidebarNavigation<SessionCardProps>(function Sess
                 session={session}
                 isActive={isActive}
                 size={11}
-                suppressTaskOrigin={Boolean(buddyOwner) || (showTeammate && followers.length > 0 && Boolean(session.createdBySession?.botId))}
+                suppressTaskOrigin={Boolean(buddyOwner) || (visibleFollowers.length > 0 && Boolean(session.createdBySession?.botId))}
               />
             )}
             {showRemoteIcon && remoteIconKind && (

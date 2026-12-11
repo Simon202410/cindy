@@ -133,6 +133,7 @@ type GitReviewIpcOptions = Pick<GitReviewDeps, 'isSessionRunning'> & {
   generateCommitMessage?: (prompt: string) => Promise<string>;
   hostClientMode?: boolean;
   hostOpenFile?: (event: IpcMainInvokeEvent, payload: unknown) => Promise<void>;
+  openFilePath?: (filePath: string) => Promise<string>;
 };
 
 function isGitReviewDeps(value: unknown): value is GitReviewDeps {
@@ -931,7 +932,9 @@ export function registerGitReviewIpc(options: GitReviewIpcOptions = {}): void {
   ipcMain.handle(GIT_REVIEW_INVOKE.OPEN_FILE, async (_event, payload: unknown) => {
     try {
       const { sessionId, path: gitPath } = parseOpenFilePayload(payload);
-      await withSessionReviewExecution(sessionId, () => openReviewFile(sessionId, gitPath));
+      await withSessionReviewExecution(sessionId, () =>
+        openReviewFile(sessionId, gitPath, undefined, options.openFilePath),
+      );
     } catch (err) {
       rethrowReviewIpcError(err);
     }
