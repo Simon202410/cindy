@@ -4,6 +4,7 @@ import { execFileSync, execSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { verifyAsarMainDependencies } from './verify-asar-main-dependencies.mjs';
 import { ensureBinary } from '../../../scripts/ensure-agent-binaries.mjs';
 import { openPinPullRequest, updateVendors, verifyPinnedVendors } from '../../../scripts/vendor-update.mjs';
 import { installPinnedPlatform as installPinnedRipgrep } from '../../../tools/ripgrep/update.mjs';
@@ -501,6 +502,7 @@ async function main() {
       DESKTOP_ROOT, 'out', `${appName}-${platformKey}`, ...packagedDesktopLayout(platform, appName).resources.split('/'), 'drizzle',
     );
     verifyPackagedDrizzle(drizzleOut);
+    verifyAsarMainDependencies(path.join(path.dirname(drizzleOut), 'app.asar'));
     verifyPackagedSkillVersionRecords(path.join(path.dirname(drizzleOut), 'system-skills'));
 
     const packagedManual = path.join(path.dirname(drizzleOut), 'system-skills', ...PLUGIN_PAGE_MANUAL_SKILL_PATH.split('/'));

@@ -180,6 +180,7 @@ export default defineConfig(({ mode }) => {
           },
         },
         external: [
+          '@aws-sdk/client-s3',
           'original-fs',
           'sqlite',
           'node:sqlite',

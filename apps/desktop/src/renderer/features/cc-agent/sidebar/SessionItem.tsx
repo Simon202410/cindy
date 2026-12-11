@@ -346,7 +346,7 @@ export const SessionItem = withSidebarNavigation<SessionItemProps>(function Sess
   const [snoozeOpen, setSnoozeOpen] = useState(false);
   const followers = useSessionFollowers(session);
   const buddyOwner = useSessionBuddyOwner(session);
-  // The buddy that owns the task shows its avatar in front of the title; the trailing mark only
+  // The buddy that owns the task shows its avatar beside the timestamp; the trailing mark only
   // adds the buddies that merely follow it.
   const trailingFollowers = buddyOwner
     ? followers.filter((bot) => bot.id !== buddyOwner.bot.id || !bot.taskRelation)
@@ -387,8 +387,8 @@ export const SessionItem = withSidebarNavigation<SessionItemProps>(function Sess
     showTaskOriginMark,
   } = rowIdentity;
   const visibleFollowers = showTeammate
-    ? followers
-    : followers.filter((bot) => bot.taskRelation === 'created' || bot.taskRelation === 'owned');
+    ? trailingFollowers
+    : trailingFollowers.filter((bot) => bot.taskRelation === 'created' || bot.taskRelation === 'owned');
   const { registerPrConsumer } = usePrActions();
   const wantsPrInfo = registerPrInfo && taskInfoFields.includes('pr');
   const remoteDeviceId = session.deviceLinkDeviceId;

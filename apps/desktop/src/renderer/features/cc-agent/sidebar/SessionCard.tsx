@@ -176,7 +176,7 @@ export const SessionCard = withSidebarNavigation<SessionCardProps>(function Sess
   const { t } = useTranslation();
   const followers = useSessionFollowers(session);
   const buddyOwner = useSessionBuddyOwner(session);
-  // A buddy-owned task shows that buddy's avatar in front of the title; the trailing mark keeps
+  // A buddy-owned task shows that buddy's avatar beside the timestamp; the trailing mark keeps
   // only the buddies that are not already shown there.
   const trailingFollowers = buddyOwner
     ? followers.filter((bot) => bot.id !== buddyOwner.bot.id || !bot.taskRelation)
@@ -352,8 +352,8 @@ export const SessionCard = withSidebarNavigation<SessionCardProps>(function Sess
   const listPreview = awaitingText ?? preparationText ?? runningDetail ?? bodyPreview;
   const cardPreview = awaitingText ?? preparationText ?? bodyPreview;
   const visibleFollowers = showTeammate
-    ? followers
-    : followers.filter((bot) => bot.taskRelation === 'created' || bot.taskRelation === 'owned');
+    ? trailingFollowers
+    : trailingFollowers.filter((bot) => bot.taskRelation === 'created' || bot.taskRelation === 'owned');
   const hasTitleMarks = !!session.tags?.length || visibleFollowers.length > 0;
   const cardPrRefs = usePrRefsForSession(session.id);
   const cardInfoPrRef = taskInfoFields.includes('pr') ? cardPrRefs[0] : undefined;
