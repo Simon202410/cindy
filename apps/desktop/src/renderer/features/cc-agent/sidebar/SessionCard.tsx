@@ -100,7 +100,6 @@ import {
 import { useSidebarIssueConfirm } from './useSidebarIssueConfirm';
 import { Tip } from '@/components/ui/tooltip';
 import { BotFollowMark, useSessionFollowers } from '@/features/bots/BotFollowMark';
-import { BuddyTaskOwnerMark, useSessionBuddyOwner, type BuddyTaskOwner } from '@/features/bots/BuddyTaskOwnerMark';
 import { SidebarRightStatusIndicator } from './SidebarRightStatusIndicator';
 import { shouldPrefetchSessionOnPointerDown } from './sessionSwitchPrefetch';
 import { useCindyMakeActivity } from './useCindyMakeActivity';
@@ -175,12 +174,6 @@ export const SessionCard = withSidebarNavigation<SessionCardProps>(function Sess
 }: SessionCardProps & SidebarNavigationProps) {
   const { t } = useTranslation();
   const followers = useSessionFollowers(session);
-  const buddyOwner = useSessionBuddyOwner(session);
-  // A buddy-owned task shows that buddy's avatar beside the timestamp; the trailing mark keeps
-  // only the buddies that are not already shown there.
-  const trailingFollowers = buddyOwner
-    ? followers.filter((bot) => bot.id !== buddyOwner.bot.id || !bot.taskRelation)
-    : followers;
   const cindyMakeActivity = useCindyMakeActivity(session);
   const cindyMakePreparing = cindyMakeActivity === 'building' ? undefined : cindyMakeActivity;
   const ordinalBadge = useSessionOrdinalBadge(session.id);
@@ -352,8 +345,8 @@ export const SessionCard = withSidebarNavigation<SessionCardProps>(function Sess
   const listPreview = awaitingText ?? preparationText ?? runningDetail ?? bodyPreview;
   const cardPreview = awaitingText ?? preparationText ?? bodyPreview;
   const visibleFollowers = showTeammate
-    ? trailingFollowers
-    : trailingFollowers.filter((bot) => bot.taskRelation === 'created' || bot.taskRelation === 'owned');
+    ? followers
+    : followers.filter((bot) => bot.taskRelation === 'created' || bot.taskRelation === 'owned');
   const hasTitleMarks = !!session.tags?.length || visibleFollowers.length > 0;
   const cardPrRefs = usePrRefsForSession(session.id);
   const cardInfoPrRef = taskInfoFields.includes('pr') ? cardPrRefs[0] : undefined;
@@ -911,7 +904,7 @@ export const SessionCard = withSidebarNavigation<SessionCardProps>(function Sess
                     <SessionOriginMark
                       session={session}
                       isActive={isActive}
-                suppressTaskOrigin={Boolean(buddyOwner) || (visibleFollowers.length > 0 && Boolean(session.createdBySession?.botId))}
+                      suppressTaskOrigin={visibleFollowers.length > 0 && Boolean(session.createdBySession?.botId)}
                     />
                   )}
                   {showRemoteIcon && remoteIconKind && (
@@ -959,7 +952,6 @@ export const SessionCard = withSidebarNavigation<SessionCardProps>(function Sess
             {!isEditing && (
               <TimeActionsSlot
                 snoozeAction={snoozeAction}
-                buddyOwner={buddyOwner}
                 session={session}
                 inboxMode={inboxMode}
                 hideInboxActions={hideInboxActions}
@@ -1113,10 +1105,9 @@ export const SessionCard = withSidebarNavigation<SessionCardProps>(function Sess
             )}
           >
             <div
-              className={cn('flex min-w-0 items-center gap-1.5', isEditing && 'invisible')}
+              className={cn('min-w-0', isEditing && 'invisible')}
               style={{ textIndent: 0, paddingLeft: 0 }}
             >
-              <div className="min-w-0 flex-1">
               {isEditing ? (
                 <span className="block truncate text-12 font-semibold leading-[1.22] tracking-[-0.005em]">
                   {displayTitle}
@@ -1141,7 +1132,6 @@ export const SessionCard = withSidebarNavigation<SessionCardProps>(function Sess
                     : displayTitle}
                 </SidebarTitleMarquee>
               )}
-              </div>
             </div>
             {!isEditing && hasTitleMarks ? (
               <span className="flex h-[1.22em] shrink-0 items-center gap-1.5 text-12">
@@ -1222,7 +1212,7 @@ export const SessionCard = withSidebarNavigation<SessionCardProps>(function Sess
                 session={session}
                 isActive={isActive}
                 size={11}
-                suppressTaskOrigin={Boolean(buddyOwner) || (visibleFollowers.length > 0 && Boolean(session.createdBySession?.botId))}
+                suppressTaskOrigin={visibleFollowers.length > 0 && Boolean(session.createdBySession?.botId)}
               />
             )}
             {showRemoteIcon && remoteIconKind && (
@@ -1238,7 +1228,6 @@ export const SessionCard = withSidebarNavigation<SessionCardProps>(function Sess
                 }
               />
             )}
-            {buddyOwner ? <BuddyTaskOwnerMark owner={buddyOwner} /> : null}
             <SessionInfoMeta
               pieces={cardInfoPieces}
               prRef={cardInfoPrRef}
@@ -1336,7 +1325,6 @@ export const SessionCard = withSidebarNavigation<SessionCardProps>(function Sess
 
 function TimeActionsSlot({
   snoozeAction,
-  buddyOwner,
   session,
   inboxMode = false,
   hideInboxActions = false,
@@ -1370,7 +1358,6 @@ function TimeActionsSlot({
   navigationOnly?: boolean;
   navigationActions?: readonly ReactElement[];
   snoozeAction?: SnoozeAction;
-  buddyOwner?: BuddyTaskOwner | null;
   pieces: readonly SessionInfoPiece[];
   prRef?: SessionPrRef;
   worktree?: SessionWorktreeInfo;
@@ -1415,7 +1402,6 @@ function TimeActionsSlot({
             archivePending && 'invisible opacity-0 w-0 overflow-hidden',
           )}
         >
-          {buddyOwner ? <BuddyTaskOwnerMark owner={buddyOwner} /> : null}
           <SessionInfoMeta
             pieces={pieces}
             prRef={prRef}

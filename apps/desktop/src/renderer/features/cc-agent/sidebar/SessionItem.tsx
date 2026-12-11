@@ -68,7 +68,6 @@ import { RemoteProjectIcon } from './RemoteProjectIcon';
 import { resolveSidebarRowIdentity } from './sidebarRowIdentity';
 import { SessionOriginMark } from './SessionOriginMark';
 import { BotFollowMark, useSessionFollowers } from '@/features/bots/BotFollowMark';
-import { BuddyTaskOwnerMark, useSessionBuddyOwner } from '@/features/bots/BuddyTaskOwnerMark';
 import { SessionShareExportDialog } from './SessionShareExportDialog';
 import { isRemoteSessionWriteBlocked } from '../lib/remoteSessionWriteGuard';
 import { canQueueOfflineSessionArchive } from '../lib/offlineSessionArchive';
@@ -345,12 +344,6 @@ export const SessionItem = withSidebarNavigation<SessionItemProps>(function Sess
   const { t } = useTranslation();
   const [snoozeOpen, setSnoozeOpen] = useState(false);
   const followers = useSessionFollowers(session);
-  const buddyOwner = useSessionBuddyOwner(session);
-  // The buddy that owns the task shows its avatar beside the timestamp; the trailing mark only
-  // adds the buddies that merely follow it.
-  const trailingFollowers = buddyOwner
-    ? followers.filter((bot) => bot.id !== buddyOwner.bot.id || !bot.taskRelation)
-    : followers;
   const cindyMakeActivity = useCindyMakeActivity(session);
   const cindyMakePreparing = cindyMakeActivity === 'building' ? undefined : cindyMakeActivity;
   const prRefs = usePrRefsForSession(session.id);
@@ -387,8 +380,8 @@ export const SessionItem = withSidebarNavigation<SessionItemProps>(function Sess
     showTaskOriginMark,
   } = rowIdentity;
   const visibleFollowers = showTeammate
-    ? trailingFollowers
-    : trailingFollowers.filter((bot) => bot.taskRelation === 'created' || bot.taskRelation === 'owned');
+    ? followers
+    : followers.filter((bot) => bot.taskRelation === 'created' || bot.taskRelation === 'owned');
   const { registerPrConsumer } = usePrActions();
   const wantsPrInfo = registerPrInfo && taskInfoFields.includes('pr');
   const remoteDeviceId = session.deviceLinkDeviceId;
@@ -1132,15 +1125,12 @@ export const SessionItem = withSidebarNavigation<SessionItemProps>(function Sess
               ) : showRightStatus ? (
                 <SidebarRightStatusIndicator kind={rightStatusKind} isActive={isActive} />
               ) : (
-                <>
-                  {buddyOwner ? <BuddyTaskOwnerMark owner={buddyOwner} /> : null}
-                  <SessionInfoMeta
-                    pieces={infoPieces}
-                    prRef={infoPrRef}
-                    worktree={infoWorktree ?? undefined}
-                    isActive={isActive}
-                  />
-                </>
+                <SessionInfoMeta
+                  pieces={infoPieces}
+                  prRef={infoPrRef}
+                  worktree={infoWorktree ?? undefined}
+                  isActive={isActive}
+                />
               )}
             </div>
 
