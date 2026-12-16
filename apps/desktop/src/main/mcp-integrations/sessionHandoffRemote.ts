@@ -15,6 +15,10 @@ import {
 } from '../maker-ipc/remoteTaskActionReceipt.js';
 import { TASK_ACTION_LEASE_VERSION } from '../maker-ipc/taskActionLease.js';
 import { captureTaskActionSyncGuard } from '../maker-ipc/taskActionAuthorization.js';
+import type {
+  SessionHandoffDelivery,
+  SessionHandoffSteerFallbackReason,
+} from '../maker-ipc/sessionHandoffCore.js';
 
 export type ReplyAccessBlock = 'remote-control' | 'controller-revoked';
 
@@ -33,6 +37,7 @@ export interface RemoteSessionHandoffRequest {
    * provenance; the destination resolves the buddy from its own link and never trusts this for authority.
    */
   botName?: string;
+  delivery?: SessionHandoffDelivery;
   sender: { sessionId: string; title?: string; messageClientId?: string; replyUnavailable?: true } | { kind: 'plugin'; pluginId: string; name?: string };
   requestSource?: ForwardedRequestSource;
   taskActionReceipt?: string;
@@ -44,9 +49,11 @@ export type RemoteSessionHandoffResult =
   | ({
       ok: true;
       agentKind: 'claude-code' | 'codex' | 'pi' | 'acp';
-      wakeKind: 'resumed' | 'already-active' | 'queued' | 'created';
+      wakeKind: 'resumed' | 'already-active' | 'queued' | 'created' | 'steered';
       targetTitle: string | null;
       targetLastUserSendAt: string | null;
+      queuedMessageId?: string;
+      steerFallbackReason?: SessionHandoffSteerFallbackReason;
       replyAccess?: ReplyAccessBlock;
     } & Partial<RemoteSessionCreated>)
   | {
@@ -88,6 +95,7 @@ export type RemoteSessionHandoffErrorCode =
   | 'WORKTREE_UNAVAILABLE'
   | 'BUDGET_MODEL_REQUIRES_API_MODE'
   | 'PROVIDER_ROUTE_UNAVAILABLE'
+  | 'PERMISSION_DENIED'
   | 'TASK_MOVED'
   | 'TASK_MOVING';
 
@@ -103,9 +111,15 @@ const TARGET_REJECTIONS = new Set<string>([
   'WORKTREE_UNAVAILABLE',
   'BUDGET_MODEL_REQUIRES_API_MODE',
   'PROVIDER_ROUTE_UNAVAILABLE',
+  'PERMISSION_DENIED',
 ]);
 const AGENT_KINDS = new Set(['claude-code', 'codex', 'pi', 'acp']);
-const WAKE_KINDS = new Set(['resumed', 'already-active', 'queued']);
+const WAKE_KINDS = new Set(['resumed', 'already-active', 'queued', 'steered']);
+const STEER_FALLBACK_REASONS = new Set<SessionHandoffSteerFallbackReason>([
+  'STEER_UNSUPPORTED',
+  'INPUT_BOUNDARY_BUSY',
+  'STEER_UNCERTAIN',
+]);
 
 function encodedIpcCode(message: string): string | null {
   return /(?:^|:\s*(?:Error:\s*)?)\[([A-Z0-9_]+)]/.exec(message)?.[1] ?? null;
@@ -178,6 +192,7 @@ export function createRemoteSessionHandoff(deps: {
     target: QualifiedSessionTarget,
     request: {
       message: string;
+      delivery?: SessionHandoffDelivery;
       sender(): Promise<RemoteSessionHandoffRequest['sender']>;
       /** The sender's buddy name, when it runs as one; read only for the destination's provenance. */
       botName?(): Promise<string | undefined>;
@@ -208,6 +223,7 @@ export function createRemoteSessionHandoff(deps: {
     let response: InvokeResultPayload;
     let taskActionReceipt: string | undefined;
     let replyAccess: ReplyAccessBlock | undefined;
+    let supportsRemoteSteer = false;
     let mutationStarted = false;
     let actionExpiredBeforeSend = false;
     let requestWritten = false;
@@ -237,7 +253,8 @@ export function createRemoteSessionHandoff(deps: {
         taskActionVersion?: unknown; plainRequestBody?: unknown; ordinaryCreateVersion?: unknown;
         ordinaryCreatePluginEngine?: unknown; ordinaryCreateModelGroup?: unknown;
         ordinaryCreateAutoTitle?: unknown; pluginCaller?: unknown;
-        ordinaryCreateBaseRef?: unknown; silentDelivery?: unknown; taskActionLease?: unknown;
+        ordinaryCreateBaseRef?: unknown; silentDelivery?: unknown; steerDelivery?: unknown;
+        taskActionLease?: unknown;
       } | null;
       if (capability?.taskActionVersion !== 1)
         return { ok: false, errorCode: 'REMOTE_UNSUPPORTED', message: 'The other computer must support task-action authorization before a message can be sent.' };
@@ -254,6 +271,7 @@ export function createRemoteSessionHandoff(deps: {
       if ('pluginId' in sender && capability.pluginCaller !== 1)
         return { ok: false, errorCode: 'REMOTE_UNSUPPORTED', message: 'The other computer does not support Plugin callers; no message was sent.' };
       const lease = capability.taskActionLease === TASK_ACTION_LEASE_VERSION;
+      supportsRemoteSteer = capability.steerDelivery === 1;
       replyAccess = deps.inboundAccessBlock?.(target.deviceId) ?? undefined;
       if (!lease && replyAccess)
         return { ok: false, errorCode: 'UNSUPPORTED_CAPABILITY', message: LEGACY_TARGET_NEEDS_INBOUND_MESSAGE, replyAccess };
@@ -280,6 +298,7 @@ export function createRemoteSessionHandoff(deps: {
         sessionId: target.sessionId,
         ...(creation ? { action: 'create' as const, create: creation } : {}),
         message: body,
+        ...(!creation && request.delivery === 'steer' && supportsRemoteSteer ? { delivery: 'steer' as const } : {}),
         ...(source && (source.plainBody ? source.delegatedText !== undefined : source.userText != null)
           ? { requestSource: source } : {}),
         sender,
@@ -356,8 +375,23 @@ export function createRemoteSessionHandoff(deps: {
     ) {
       return transportFailure('UNKNOWN', '');
     }
-    if (result.wakeKind === 'resumed' || result.wakeKind === 'already-active') releaseReceipt();
+    if (result.wakeKind === 'resumed' || result.wakeKind === 'already-active' || result.wakeKind === 'steered') releaseReceipt();
     else if (taskActionReceipt) confirmRemoteTaskActionReceiptAdmission(taskActionReceipt);
+    const remoteSteerFallbackReason =
+      typeof result.steerFallbackReason === 'string'
+      && STEER_FALLBACK_REASONS.has(result.steerFallbackReason as SessionHandoffSteerFallbackReason)
+        ? (result.steerFallbackReason as SessionHandoffSteerFallbackReason)
+        : undefined;
+    const effectiveSteerFallbackReason: SessionHandoffSteerFallbackReason | undefined =
+      remoteSteerFallbackReason ?? (
+        !creation && request.delivery === 'steer' && !supportsRemoteSteer && result.wakeKind === 'queued'
+          ? 'STEER_UNSUPPORTED'
+          : undefined
+      );
+    const queuedMessageId =
+      typeof result.queuedMessageId === 'string' && result.queuedMessageId
+        ? result.queuedMessageId.slice(0, 256)
+        : undefined;
     return {
       ...(creation ? {
         targetSessionId: target.sessionId,
@@ -380,10 +414,12 @@ export function createRemoteSessionHandoff(deps: {
       } : {}),
       ok: true,
       agentKind: result.agentKind as 'claude-code' | 'codex' | 'pi' | 'acp',
-      wakeKind: result.wakeKind as 'resumed' | 'already-active' | 'queued' | 'created',
+      wakeKind: result.wakeKind as 'resumed' | 'already-active' | 'queued' | 'created' | 'steered',
       targetTitle: typeof result.targetTitle === 'string' ? result.targetTitle : null,
       targetLastUserSendAt:
         typeof result.targetLastUserSendAt === 'string' ? result.targetLastUserSendAt : null,
+      ...(queuedMessageId ? { queuedMessageId } : {}),
+      ...(effectiveSteerFallbackReason ? { steerFallbackReason: effectiveSteerFallbackReason } : {}),
       ...(replyAccess ? { replyAccess } : {}),
     };
   };
