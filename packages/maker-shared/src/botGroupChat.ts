@@ -1369,6 +1369,7 @@ export interface BotGroupRemoteChatData extends BotGroupDetail {
   supportsMemberRemoval?: boolean;
   supportsSettingsManagement?: boolean;
   supportsAssistantManagement?: boolean;
+  supportsTopicLockManagement?: boolean;
 }
 
 export const BOT_GROUP_CLIENT_ID_PREFIX = 'bot-group:';

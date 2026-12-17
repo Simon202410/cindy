@@ -47,6 +47,7 @@ import {
   readPanelCollapsed,
   writePanelCollapsed,
 } from '@/layout/collapsePrefs';
+import { resolveRightTabsWidthScope } from '@/layout/rightTabsWidthPrefs';
 import { BuiltinPanelBridgeProvider } from '@/panels/BuiltinPanelBridge';
 import { WindowControls } from '@/components/title-bar/WindowControls';
 import { FeishuConflictDialogHost } from '@/components/feishuBot/FeishuConflictDialogHost';
@@ -77,6 +78,7 @@ import { useAgentIslandRemoteSessionsSync } from '@/features/device-link/agentIs
 import { pluginScheduleNavigationState } from '@/features/scheduler/lib/pluginScheduleCreateIntent';
 import { ScheduleSessionIndexOwner } from '@/features/scheduler/components/ScheduleSessionIndexOwner';
 import { usePendingAlertAttention } from '@/hooks/usePendingAlertAttention';
+import { OwnedSharedTasksProvider } from '@/features/device-link/OwnedSharedTasksProvider';
 import { FeatureSidebarSlotProvider } from '@/features/feature-context';
 import { useAppShortcut } from '@/hooks/useAppShortcut';
 import {
@@ -485,6 +487,10 @@ function DeviceLinkRemoteProjectsOwner({
 }
 
 export function MainLayout() {
+  return <OwnedSharedTasksProvider><MainLayoutContent /></OwnedSharedTasksProvider>;
+}
+
+function MainLayoutContent() {
   useRememberMainEntry();
   useActiveCompanionWallpaper();
   const isWaitingForSpareAssignment = useIsSecondaryWindowWaitingForAssignment();
@@ -538,6 +544,9 @@ export function MainLayout() {
   const rsbDetached = !isSecondaryWindow() && rsbWindow.loaded && rsbWindow.detached;
   const [rightSidebarAvailable, setRightSidebarAvailable] = useState(false);
   const [rightSidebarSessionId, setRightSidebarSessionId] = useState<string | null>(null);
+  const [rightSidebarPartnerScope, setRightSidebarPartnerScope] = useState<boolean | undefined>(
+    undefined,
+  );
   const [rightSidebarSubagentsAvailable, setRightSidebarSubagentsAvailable] = useState<
     boolean | undefined
   >(undefined);
@@ -624,6 +633,7 @@ export function MainLayout() {
       );
       latestRightSidebarDeclarationRef.current = sessionId ? { sessionId, opts } : null;
       setRightSidebarSessionId(sessionId);
+      setRightSidebarPartnerScope(sessionId ? opts.partnerScope : undefined);
       setRightSidebarSubagentsAvailable(sessionId ? opts.subagentsAvailable : undefined);
       if (!sessionId || !rsbWindow.loaded || rsbDetached) return;
       applyDeclaredRightSidebarState(sessionId, opts, { sameSession });
@@ -2286,7 +2296,7 @@ export function MainLayout() {
                 ref={mainRef}
                 data-panel-drag-root="chat-main"
                 className={cn(
-                  'relative flex flex-1 flex-col overflow-hidden bg-content-area',
+                  'group/chat-main relative flex flex-1 flex-col overflow-hidden bg-content-area',
                   isSettingsRoute ? 'min-w-0' : 'min-w-[var(--layout-chat-min,min(400px,100%))]',
                   isRightSidebarMaximized && 'hidden',
                 )}
@@ -2345,8 +2355,14 @@ export function MainLayout() {
                   <CredentialStoreBanner />
                   <AgentNetCredentialsBanner />
                   {!isSecondaryWindow() && <div ref={setPerformanceTraceStatusHost} className="shrink-0" />}
+                  <RightSidebarHostProvider value={rightSidebarHostBridge}>
+                    <FadeSwitcher key={contentFeatureKey}>
+                      <Outlet context={outletContext} />
+                    </FadeSwitcher>
+                  </RightSidebarHostProvider>
                   {!isMac && (showWindowsRightSidebarTrigger || remoteDesktopDeviceId) && (
                     <div
+                      data-task-corner-actions=""
                       data-testid="right-sidebar-fixed-trigger"
                       className={cn(
                         'pointer-events-none absolute z-float flex items-center gap-1',
@@ -2384,11 +2400,6 @@ export function MainLayout() {
                       )}
                     </div>
                   )}
-                  <RightSidebarHostProvider value={rightSidebarHostBridge}>
-                    <FadeSwitcher key={contentFeatureKey}>
-                      <Outlet context={outletContext} />
-                    </FadeSwitcher>
-                  </RightSidebarHostProvider>
                 </ContentHeaderSlot>
                 {isMac && rightSidebarPaneAvailable && rsbWindow.loaded && (
                   <div
@@ -2446,6 +2457,11 @@ export function MainLayout() {
               rightTabsCollapsed={
                 !rightSidebarMounted || isRightSidebarCollapsed || rightSidebarForceCollapsed
               }
+              rightTabsWidthScope={resolveRightTabsWidthScope({
+                isGroupSession: isBotGroupSidebarSessionId(rightSidebarSessionId),
+                isPartnerSession:
+                  rightSidebarPartnerScope ?? isCanonicalPartnerSession(rightSidebarSessionId),
+              })}
               onRightTabsAutoCollapse={handleAutoCollapseRightSidebar}
             />
           </TabGroupHostProvider>
