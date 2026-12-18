@@ -5322,7 +5322,10 @@ export class PiAgent extends BaseAgent {
           }
           if (event.type === 'extension_ui_request' && event.method === 'notify'
             && event.message === 'cindy:request-worktree:' + runtimeInstanceId) {
-            if (imQuery && !closed && !ctx.turnSettled && ctx.isStreaming && !activeToolsDisabled) imQuery.requested = true;
+            if (imQuery && !imQuery.snapshot?.activated && !closed && !ctx.turnSettled && ctx.isStreaming && !activeToolsDisabled) {
+              imQuery.requested = true;
+              if (imQuery.snapshot) ctx.worktreeRequest = imQuery;
+            }
             return;
           }
           if (event.type === 'agent_settled' && queuedDirectoryDeclaration) {
@@ -8632,7 +8635,9 @@ export class PiAgent extends BaseAgent {
         { workingDirs: opts.workingDir ? [opts.workingDir] : [] },
         { includeFiles: false },
       ),
-      opts.includeManagedPiPackages ? this.deps.resolvePiManagedPackageResources?.().catch(() => undefined) : undefined,
+      opts.includeManagedPiPackages && this.deps.resolvePiManagedPackageResources
+        ? this.deps.resolvePiManagedPackageResources({ palettePreview: opts.palettePreview }).catch(() => undefined)
+        : undefined,
       this.deps.getManagedSkills?.(),
     ]);
     const out: ListAgentSkillsResult = {

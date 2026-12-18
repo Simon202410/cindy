@@ -7,11 +7,13 @@ use std::{
 };
 use windows_sys::Win32::Foundation::GetLastError;
 use windows_sys::Win32::UI::{HiDpi::*, Input::KeyboardAndMouse::*, WindowsAndMessaging::*};
+mod clipboard;
 mod desktop;
 mod mute;
 mod editable;
 mod selection;
 mod privacy;
+mod standby;
 mod verify;
 
 static FAILED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -207,6 +209,10 @@ fn main() {
             let _ = write_line(answer);
             return;
         }
+        Some("--privacy-screen-check") => return standby::run(true),
+        Some("--privacy-screen") => return standby::run(false),
+        Some("--clipboard-probe") => { let _ = write_line("clipboard-v1"); return; }
+        Some("--clipboard-transfer") => { clipboard::run(); return; }
         Some("--lock-screen") => {
             if !desktop::lock() { std::process::exit(2); }
             let _ = write_line("locked");

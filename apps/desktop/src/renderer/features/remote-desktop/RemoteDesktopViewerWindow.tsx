@@ -249,11 +249,19 @@ export function RemoteDesktopViewerWindow() {
   }, [api, requestClose]);
   const desktop = !state?.target?.handoff && !state?.target?.screen;
   const stopped = state?.status === 'stopped';
+  const privacyFailed = desktop &&
+    (state?.error === 'privacyStartFailed' || state?.error === 'privacyStartTimeout');
+  const privacyStartUnsupported =
+    desktop &&
+    state?.error === 'privacyStartFailed' &&
+    state.privacyStartUnsupported === true;
   const connectionLabel = state?.error
     ? 'remoteDesktop.disconnected'
-    : state?.status === 'reconnecting'
-      ? 'remoteDesktop.reconnecting'
-      : 'remoteDesktop.connecting';
+    : state?.status === 'privacyStarting'
+      ? 'remoteDesktop.privacyStarting'
+      : state?.status === 'reconnecting'
+        ? 'remoteDesktop.reconnecting'
+        : 'remoteDesktop.connecting';
   const windowDisplay = desktop && supportsWindowDisplay(state?.caps);
   const systemModes =
     desktop && !windowDisplay && state?.caps?.displayModes && state.caps.resolutionRestore;
@@ -361,6 +369,8 @@ export function RemoteDesktopViewerWindow() {
   const exitHintKey = coversOnExit
     ? 'remoteDesktop.lockOnExitHintPrivacy'
     : 'remoteDesktop.lockOnExitHint';
+  const privacyStartUnavailable =
+    state?.caps?.platform === 'win32' && state.caps.privacyScreenOnStart !== true && !state.safety.privacyActive;
   const preference = (key: 'privacyScreen' | 'hostMute' | 'lockOnExit') =>
     state && (
       <div className="remote-viewer-preference" key={key}>
@@ -382,7 +392,7 @@ export function RemoteDesktopViewerWindow() {
           {t(
             !state.ready
               ? 'remoteDesktop.loadingSettings'
-              : !state.caps?.[key]
+              : !state.caps?.[key] || (key === 'privacyScreen' && privacyStartUnavailable)
                 ? 'remoteDesktop.settingUnsupported'
                 : key === 'privacyScreen' && state.safety.privacyActive
                   ? 'remoteDesktop.privacyActive'
@@ -1053,7 +1063,7 @@ export function RemoteDesktopViewerWindow() {
             !state.controlling ||
             state.error ||
             state.status === 'reconnecting') && (
-            <div className="remote-viewer-connection" role="status">
+            <div className="remote-viewer-connection" data-privacy-failed={privacyFailed || undefined} role="status">
               {stopped && state.error !== 'disconnected' && (
                 <span>{t('remoteDesktop.disconnected')}</span>
               )}
@@ -1062,7 +1072,9 @@ export function RemoteDesktopViewerWindow() {
                   ? t(
                       state.error === 'connectionBusy' && state.caps?.connectionTakeover
                         ? 'remoteDesktop.connectionBusyTakeover'
-                        : `remoteDesktop.${state.error}`,
+                        : privacyStartUnsupported
+                          ? 'remoteDesktop.privacyStartUnsupported'
+                          : `remoteDesktop.${state.error}`,
                     )
                   : t(
                       state?.controlPending && state.status !== 'reconnecting'
@@ -1070,6 +1082,11 @@ export function RemoteDesktopViewerWindow() {
                         : connectionLabel,
                     )}
               </span>
+              {privacyFailed && (
+                <span className="remote-viewer-connection-hint">
+                  {t('remoteDesktop.privacyConnectWithoutHint')}
+                </span>
+              )}
               {stopped && state.error === 'disconnected' && (
                 <span>{t('settings.devices.toast.remoteSessionEnded')}</span>
               )}
@@ -1084,6 +1101,15 @@ export function RemoteDesktopViewerWindow() {
                       ? 'remoteDesktop.takeoverConnection'
                       : 'remoteDesktop.connect',
                   )}
+                </Button>
+              )}
+              {privacyFailed && (
+                <Button
+                  variant="secondary"
+                  className={action}
+                  onClick={() => void controller.current?.preference({ privacyScreen: false })}
+                >
+                  {t('remoteDesktop.connectWithoutPrivacy')}
                 </Button>
               )}
               {!stopped && state?.error === 'permissionHint' && (
