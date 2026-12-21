@@ -51,10 +51,10 @@ export function subscribeQuickPrompts(listener: () => void): () => void {
   };
 }
 
-export function saveQuickPrompt(input: Omit<QuickPrompt, 'id' | 'updatedAt'> & { id?: string }): QuickPrompt {
+export function saveQuickPrompt(input: Omit<QuickPrompt, 'id' | 'updatedAt' | 'title'> & { id?: string; title?: string }): QuickPrompt {
   const next: QuickPrompt = {
     id: input.id ?? crypto.randomUUID(),
-    title: input.title.trim() || input.content.trim().slice(0, 30) || '未命名提示词',
+    title: input.title?.trim() || input.content.trim().slice(0, 30) || '未命名提示词',
     content: input.content,
     tag: input.tag.trim(),
     pinned: input.pinned,
