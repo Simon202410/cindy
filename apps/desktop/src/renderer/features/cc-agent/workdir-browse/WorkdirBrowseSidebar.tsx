@@ -677,7 +677,6 @@ export function WorkdirBrowseSidebar({
             status={search.status}
             errorMessage={search.errorMessage}
             errorCode={search.errorCode}
-            maxMatches={SEARCH_MAX_MATCHES}
             onOpenMatch={handleOpenMatch}
           />
         </div>
