@@ -240,6 +240,7 @@ import {
 import { isMovedCodexSubscriptionAccount, useSessionSubscriptionAccount } from './SessionSubscriptionAccount';
 import { useConfirmDialog } from '@/components/ui/confirm-dialog-provider';
 import { PermissionSelector } from './PermissionSelector';
+import { QuickPromptButton } from './QuickPromptButton';
 import { PluginWriteAccessRecovery } from './PluginWriteAccessRecovery';
 import { ExtraDirsButton, type CollaborationMenuConfig } from './ExtraDirsButton';
 import {
@@ -9322,6 +9323,11 @@ export function ChatInput({
                     iconOnly={Boolean(sessionId) || useUltraCompactToolbar}
                     visualVariant={isCreateAgentVariant ? 'create-agent' : 'default'}
                   />}
+                  <QuickPromptButton
+                    editor={editor}
+                    disabled={composerMutationLocked}
+                    toDocument={plainTextToComposerDocument}
+                  />
                 </div>
                 {pluginUiCandidates.inlineToolbar && (
                   <PluginUiSlot position="composer.toolbar" toolbarGroup="inline" sessionId={sessionId} />
