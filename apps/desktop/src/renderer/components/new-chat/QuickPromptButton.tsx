@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState, useSyncExternalStore } from 'react';
-import { Bookmark, Check, Hash, Pencil, Pin, Plus, Trash2, X } from 'lucide-react';
+import { ArrowLeft, Bookmark, Check, Ellipsis, Hash, Info, Pin, Plus, Trash2, X } from 'lucide-react';
 import type { Editor, JSONContent } from '@tiptap/core';
 
 import { Button } from '@/components/ui/button';
@@ -29,6 +29,7 @@ export function QuickPromptButton({ editor, disabled = false, toDocument }: Quic
   const [editing, setEditing] = useState<QuickPrompt | null | undefined>(undefined);
   const [draft, setDraft] = useState(emptyDraft);
   const [tagOpen, setTagOpen] = useState(false);
+  const [moreOpenId, setMoreOpenId] = useState<string | null>(null);
 
   const ordered = useMemo(
     () => [...prompts].sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.updatedAt - a.updatedAt),
@@ -38,12 +39,14 @@ export function QuickPromptButton({ editor, disabled = false, toDocument }: Quic
     setEditing(prompt ?? null);
     setDraft(prompt ? { content: prompt.content, tag: prompt.tag } : emptyDraft);
     setTagOpen(false);
+    setMoreOpenId(null);
   }, []);
   const insert = useCallback((prompt: QuickPrompt) => {
     if (!editor || editor.isDestroyed || !editor.isEditable) return;
     editor.commands.setContent(toDocument(prompt.content));
     editor.commands.focus('end');
     setOpen(false);
+    setMoreOpenId(null);
   }, [editor, toDocument]);
   const save = useCallback(() => {
     if (!draft.content.trim()) return;
@@ -57,6 +60,11 @@ export function QuickPromptButton({ editor, disabled = false, toDocument }: Quic
     () => Array.from(new Set(prompts.map((prompt) => prompt.tag.trim()).filter(Boolean))),
     [prompts],
   );
+  const visibleTags = useMemo(() => {
+    const currentTag = draft.tag.trim();
+    if (tagOpen || !currentTag || existingTags.includes(currentTag)) return existingTags;
+    return [...existingTags, currentTag];
+  }, [draft.tag, existingTags, tagOpen]);
 
   const trigger = (
     <button
@@ -67,25 +75,32 @@ export function QuickPromptButton({ editor, disabled = false, toDocument }: Quic
       aria-label="提示词"
       aria-expanded={open && !disabled}
       className={cn(
-        'flex h-[30px] shrink-0 items-center gap-1 rounded-full border border-transparent px-2.5',
-        'bg-transparent text-[var(--composer-pill-icon)] transition-colors',
+        'flex min-w-0 items-center gap-1 overflow-hidden rounded-full border border-transparent',
+        'h-[30px] min-w-[72px] max-w-full shrink px-2.5',
+        'bg-transparent text-[var(--text-primary)] transition-[color,background-color,border-color,box-shadow] motion-reduce:transition-none',
         'hover:border-[var(--border-default)] hover:bg-[var(--composer-pill-bg)]',
         open && 'border-[var(--border-default)] bg-[var(--composer-pill-bg)]',
-        'disabled:cursor-not-allowed disabled:opacity-50',
+        'disabled:pointer-events-none disabled:opacity-50',
       )}
     >
-      <Bookmark size={14} className="shrink-0" />
-      <span className="text-13 font-normal">提示词</span>
+      <Bookmark size={14} className="shrink-0 text-current" />
+      <span className="min-w-0 truncate text-13 font-normal text-current">提示词</span>
     </button>
   );
 
   const panel = editing !== undefined ? (
-    <div className="flex min-h-[420px] flex-col gap-2 p-1">
+    <div className="flex min-h-[220px] flex-col gap-2 p-1">
       <div className="flex items-center justify-between px-1 text-14 font-medium" style={{ color: 'var(--cmd-palette-item-text)' }}>
-        <span>{editing ? '编辑提示词' : '添加提示词'}</span>
-        <button type="button" onClick={() => setEditing(undefined)} aria-label="关闭" className="rounded p-1 opacity-70 hover:opacity-100"><X size={15} /></button>
+        <span className="flex min-w-0 items-center gap-1">
+          {editing && <button type="button" onClick={() => setEditing(undefined)} aria-label="返回提示词列表" className="rounded p-1 opacity-70 hover:opacity-100"><ArrowLeft size={15} /></button>}
+          <span>{editing ? '提示词详情' : '添加提示词'}</span>
+        </span>
+        <div className="flex items-center gap-1">
+          <Button variant="cta" size="xs" compact disabled={!draft.content.trim()} onClick={save}>保存</Button>
+          <button type="button" onClick={() => setEditing(undefined)} aria-label="关闭" className="rounded p-1 opacity-70 hover:opacity-100"><X size={15} /></button>
+        </div>
       </div>
-      <div className="flex min-h-[300px] flex-1 flex-col overflow-hidden rounded-lg border" style={{ borderColor: 'var(--border-default)' }}>
+      <div className="flex h-[150px] shrink-0 flex-col overflow-hidden rounded-lg border" style={{ borderColor: 'var(--border-default)' }}>
         <textarea
           autoFocus
           value={draft.content}
@@ -118,7 +133,7 @@ export function QuickPromptButton({ editor, disabled = false, toDocument }: Quic
             <button type="button" onClick={() => setTagOpen(true)} aria-label="添加标签" className="inline-flex h-7 w-7 items-center justify-center rounded-full text-[var(--text-secondary)] hover:bg-[var(--surface-hover)]"><Hash size={15} /></button>
           )}
           <div className="flex min-w-0 flex-1 items-center justify-start gap-1.5 overflow-x-auto">
-            {existingTags.map((tag) => (
+            {visibleTags.map((tag) => (
               <button
                 key={tag}
                 type="button"
@@ -139,10 +154,9 @@ export function QuickPromptButton({ editor, disabled = false, toDocument }: Quic
           </div>
         </div>
       </div>
-      <Button variant="cta" size="sm" compact disabled={!draft.content.trim()} onClick={save}>保存提示词</Button>
     </div>
   ) : (
-    <div {...menuPanelAttrs} className="relative flex flex-col gap-0.5">
+    <div {...menuPanelAttrs} className="relative flex flex-col gap-2">
       <MenuHighlightLayer />
       <div className="flex items-center justify-between px-3 pb-1.5 pt-1 text-13" style={{ color: 'var(--text-secondary)' }}>
         <span>我的提示词</span>
@@ -159,23 +173,22 @@ export function QuickPromptButton({ editor, disabled = false, toDocument }: Quic
         <div
           key={prompt.id}
           {...menuRowAttrs()}
-          className={cn(COMPOSER_MENU_ROW, 'group flex w-full items-center gap-3 px-3 py-2')}
+          className={cn(COMPOSER_MENU_ROW, 'group relative flex w-full items-center rounded-xl border px-3 py-3', 'border-[var(--border-default)] bg-[var(--surface-elevated)] hover:bg-[var(--surface-hover-soft)]')}
         >
-          <button type="button" onClick={() => insert(prompt)} className="flex min-w-0 flex-1 items-start gap-3 text-left">
-            <Bookmark size={17} className="mt-0.5 shrink-0" fill={prompt.pinned ? 'currentColor' : 'none'} />
-            <span className="min-w-0 flex-1">
-              <span className="flex items-center gap-1.5 text-14">
-                <span className="min-w-0 truncate">{prompt.title}</span>
-                {prompt.tag && <span className="shrink-0 rounded-md bg-[var(--surface-chip)] px-1.5 py-0.5 text-10 text-[var(--text-secondary)]">{prompt.tag}</span>}
-              </span>
-              <span className="mt-1 block line-clamp-2 whitespace-pre-wrap text-12 font-normal leading-relaxed text-[var(--text-secondary)]">{prompt.content}</span>
-            </span>
+          <button type="button" onClick={() => insert(prompt)} className="min-w-0 flex-1 pr-8 text-left">
+            <span className="line-clamp-2 whitespace-pre-wrap text-14 font-normal leading-relaxed text-[var(--cmd-palette-item-text)]">{prompt.content}</span>
+            {prompt.tag && <span className="mt-2 inline-flex rounded-md bg-[var(--surface-chip)] px-1.5 py-0.5 text-10 text-[var(--text-secondary)]">#{prompt.tag}</span>}
           </button>
-          <span className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
-            <button type="button" onClick={() => toggleQuickPromptPinned(prompt.id)} aria-label={prompt.pinned ? '取消置顶' : '置顶'} className="rounded-md p-1 hover:bg-[var(--surface-hover)]"><Pin size={13} fill={prompt.pinned ? 'currentColor' : 'none'} /></button>
-            <button type="button" onClick={() => beginEdit(prompt)} aria-label="编辑" className="rounded-md p-1 hover:bg-[var(--surface-hover)]"><Pencil size={13} /></button>
-            <button type="button" onClick={() => deleteQuickPrompt(prompt.id)} aria-label="删除" className="rounded-md p-1 hover:bg-[var(--surface-hover)]"><Trash2 size={13} /></button>
-          </span>
+          <div className="absolute right-2 top-2">
+            <button type="button" onClick={(event) => { event.stopPropagation(); setMoreOpenId((id) => id === prompt.id ? null : prompt.id); }} aria-label="更多操作" className="rounded-md p-1.5 text-[var(--text-secondary)] hover:bg-[var(--surface-hover)]"><Ellipsis size={16} /></button>
+            {moreOpenId === prompt.id && (
+              <div className="absolute right-0 top-9 z-10 min-w-[130px] rounded-lg border p-1 shadow-[var(--shadow-menu)]" style={{ backgroundColor: 'var(--menu-panel-surface)', borderColor: 'var(--border-default)' }}>
+                <button type="button" onClick={() => { toggleQuickPromptPinned(prompt.id); setMoreOpenId(null); }} className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-13 text-[var(--text-primary)] hover:bg-[var(--surface-hover)]"><Pin size={14} />{prompt.pinned ? '取消置顶' : '置顶'}</button>
+                <button type="button" onClick={() => { deleteQuickPrompt(prompt.id); setMoreOpenId(null); }} className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-13 text-[var(--text-primary)] hover:bg-[var(--surface-hover)]"><Trash2 size={14} />删除</button>
+                <button type="button" onClick={() => { setMoreOpenId(null); beginEdit(prompt); }} className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-13 text-[var(--text-primary)] hover:bg-[var(--surface-hover)]"><Info size={14} />详情</button>
+              </div>
+            )}
+          </div>
         </div>
       ))}
     </div>
