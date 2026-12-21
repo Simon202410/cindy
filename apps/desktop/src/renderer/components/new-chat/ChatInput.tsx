@@ -9326,6 +9326,8 @@ export function ChatInput({
                   <QuickPromptButton
                     editor={editor}
                     disabled={composerMutationLocked}
+                    dense={effectiveDenseToolbar}
+                    visualVariant={isCreateAgentVariant ? 'create-agent' : 'default'}
                     toDocument={plainTextToComposerDocument}
                   />
                 </div>

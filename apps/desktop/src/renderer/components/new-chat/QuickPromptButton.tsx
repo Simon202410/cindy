@@ -18,12 +18,14 @@ import {
 interface QuickPromptButtonProps {
   editor: Editor | null;
   disabled?: boolean;
+  dense?: boolean;
+  visualVariant?: 'default' | 'create-agent';
   toDocument: (text: string) => JSONContent;
 }
 
 const emptyDraft = { content: '', tag: '' };
 
-export function QuickPromptButton({ editor, disabled = false, toDocument }: QuickPromptButtonProps) {
+export function QuickPromptButton({ editor, disabled = false, dense = false, visualVariant = 'default', toDocument }: QuickPromptButtonProps) {
   const prompts = useSyncExternalStore(subscribeQuickPrompts, getQuickPrompts, getQuickPrompts);
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<QuickPrompt | null | undefined>(undefined);
@@ -83,8 +85,8 @@ export function QuickPromptButton({ editor, disabled = false, toDocument }: Quic
         'disabled:pointer-events-none disabled:opacity-50',
       )}
     >
-      <Bookmark size={14} className="shrink-0 text-current" />
-      <span className="min-w-0 truncate text-13 font-normal text-current">提示词</span>
+      <Bookmark size={visualVariant === 'create-agent' ? 11 : dense ? 13 : 14} className="shrink-0 text-current" />
+      <span className={cn('min-w-0 truncate font-normal text-current', visualVariant === 'create-agent' || dense ? 'text-12' : 'text-13')}>提示词</span>
     </button>
   );
 
@@ -176,7 +178,7 @@ export function QuickPromptButton({ editor, disabled = false, toDocument }: Quic
           className={cn(COMPOSER_MENU_ROW, 'group relative flex w-full items-center rounded-xl border px-3 py-3', 'border-[var(--border-default)] bg-[var(--surface-elevated)] hover:bg-[var(--surface-hover-soft)]')}
         >
           <button type="button" onClick={() => insert(prompt)} className="min-w-0 flex-1 pr-8 text-left">
-            <span className="line-clamp-2 whitespace-pre-wrap text-14 font-normal leading-relaxed text-[var(--cmd-palette-item-text)]">{prompt.content}</span>
+            <span className="line-clamp-2 whitespace-pre-wrap text-12 font-normal leading-relaxed text-[var(--cmd-palette-item-text)]">{prompt.content}</span>
             {prompt.tag && <span className="mt-2 inline-flex rounded-md bg-[var(--surface-chip)] px-1.5 py-0.5 text-10 text-[var(--text-secondary)]">#{prompt.tag}</span>}
           </button>
           <div className="absolute right-2 top-2">
