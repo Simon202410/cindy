@@ -32,10 +32,20 @@ export function QuickPromptButton({ editor, disabled = false, dense = false, vis
   const [draft, setDraft] = useState(emptyDraft);
   const [tagOpen, setTagOpen] = useState(false);
   const [moreOpenId, setMoreOpenId] = useState<string | null>(null);
+  const [selectedTag, setSelectedTag] = useState('全部');
 
   const ordered = useMemo(
     () => [...prompts].sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.updatedAt - a.updatedAt),
     [prompts],
+  );
+  const tagOptions = useMemo(
+    () => Array.from(new Set(prompts.map((prompt) => prompt.tag.trim()).filter(Boolean))),
+    [prompts],
+  );
+  const activeTag = selectedTag === '全部' || tagOptions.includes(selectedTag) ? selectedTag : '全部';
+  const visiblePrompts = useMemo(
+    () => activeTag === '全部' ? ordered : ordered.filter((prompt) => prompt.tag.trim() === activeTag),
+    [activeTag, ordered],
   );
   const beginEdit = useCallback((prompt?: QuickPrompt) => {
     setEditing(prompt ?? null);
@@ -161,17 +171,34 @@ export function QuickPromptButton({ editor, disabled = false, dense = false, vis
     <div {...menuPanelAttrs} className="relative flex flex-col gap-2">
       <MenuHighlightLayer />
       <div className="flex items-center justify-between px-3 pb-1.5 pt-1 text-13" style={{ color: 'var(--text-secondary)' }}>
-        <span>我的提示词</span>
-        <button type="button" onClick={() => beginEdit()} className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-12 hover:bg-[var(--surface-hover)]" style={{ color: 'var(--text-primary)' }}>
-          <Plus size={14} />添加
+        <span className="text-16 font-medium">管理提示词</span>
+        <button type="button" onClick={() => beginEdit()} className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-13 text-[var(--accent-cta-bg-pure)] hover:bg-[var(--surface-hover)]">
+          <Plus size={14} />添加提示词
         </button>
       </div>
-      {ordered.length === 0 && (
+      <div className="flex min-w-0 gap-1.5 overflow-x-auto px-3 pb-1">
+        {['全部', ...tagOptions].map((tag) => (
+          <button
+            key={tag}
+            type="button"
+            onClick={() => setSelectedTag(tag)}
+            className={cn(
+              'shrink-0 rounded-md px-2.5 py-1 text-12 transition-colors',
+              activeTag === tag
+                ? 'bg-[var(--surface-chip)] text-[var(--text-primary)]'
+                : 'text-[var(--text-secondary)] hover:bg-[var(--surface-hover)]',
+            )}
+          >
+            {tag}
+          </button>
+        ))}
+      </div>
+      {visiblePrompts.length === 0 && (
         <div className="px-3 py-6 text-center text-13" style={{ color: 'var(--text-secondary)' }}>
-          还没有提示词，先添加一个常用提示词吧
+          {activeTag === '全部' ? '还没有提示词，先添加一个常用提示词吧' : '这个标签下还没有提示词'}
         </div>
       )}
-      {ordered.map((prompt) => (
+      {visiblePrompts.map((prompt) => (
         <div
           key={prompt.id}
           {...menuRowAttrs()}
