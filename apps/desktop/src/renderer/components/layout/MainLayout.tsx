@@ -116,6 +116,7 @@ import {
   findGlobalTab,
   rememberPluginWindowPlacement,
   setActiveGlobalTabId,
+  setActiveSidebarSessionId,
   type PluginViewTabState,
 } from '@/features/right-sidebar/globalTabs';
 import { TabGroupHostProvider, type TabGroupHostValue } from '@/features/right-sidebar/tabGroupHost';
@@ -641,6 +642,7 @@ function MainLayoutContent() {
       if (sessionId === null && isChatRouteRef.current) return;
       const sameSession = rightSidebarSessionIdRef.current === sessionId;
       rightSidebarSessionIdRef.current = sessionId;
+      setActiveSidebarSessionId(sessionId);
       detachedHostSessionIdRef.current = nextDetachedHostAfterFocus(
         detachedHostSessionIdRef.current,
         sessionId,
@@ -653,6 +655,10 @@ function MainLayoutContent() {
       applyDeclaredRightSidebarState(sessionId, opts, { sameSession });
     },
   );
+  useLayoutEffect(() => {
+    setActiveSidebarSessionId(rightSidebarSessionIdRef.current);
+    return () => setActiveSidebarSessionId(undefined);
+  }, []);
   const [rightSidebarWorkdirInfo, setRightSidebarWorkdirInfo] = useState<{
     workdir: string;
     remoteHostId: string | null;
